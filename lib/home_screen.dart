@@ -82,8 +82,13 @@ class HomeScreen extends StatelessWidget {
                 child: _Hero(
                   height: heroH,
                   patientId: patientId,
-                  onTherapist: () =>
-                      _open(context, () => TherapistScreen(database: database)),
+                  onTherapist: () => _open(
+                    context,
+                    () => TherapistScreen(
+                      database: database,
+                      patientId: patientId,
+                    ),
+                  ),
                 ),
               ),
               Positioned(

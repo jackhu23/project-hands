@@ -36,11 +36,12 @@ Future<void> startRun(
   int balloons = 3,
   int level = 1,
 }) async {
+  await seedUnlockedBalloonLevels(tester);
   await tapAndSettle(tester, find.text('Balloon Touch'));
   for (var i = 1; i < balloons; i++) {
     await tester.tap(find.byTooltip('More balloons'));
   }
-  await tester.tap(find.bySemanticsLabel('Difficulty Level $level'));
+  await tester.tap(find.bySemanticsLabel('Level $level'));
   await tapAndSettle(tester, find.text('Start'));
 }
 
@@ -92,6 +93,7 @@ Future<String> seedRun(
           sessionId: 's$id',
           exercise: 'Balloon Touch',
           difficultyLevel: level,
+          holdMilliseconds: 0,
           balloonCount: balloonCount ?? trials.length,
           areaWidth: 1000,
           areaHeight: 600,
@@ -289,7 +291,7 @@ void main() {
       await tapAndSettle(tester, find.text('My progress'));
 
       final row = find.bySemanticsLabel(
-        RegExp(r'^Open run summary, 27 Nov, 14:05, level 2, 75%$'),
+        RegExp(r'^Open run summary, 27 Nov, 14:05, Difficulty 2, 75%$'),
       );
       expect(row, findsOneWidget);
       expect(tester.getSize(row).height, greaterThanOrEqualTo(56));
@@ -310,7 +312,7 @@ void main() {
       );
       expect(
         find.bySemanticsLabel(
-          RegExp(r'^Level 2\. Run complete\. \d.* seconds? total\.$'),
+          RegExp(r'^Difficulty 2\. Run complete\. \d.* seconds? total\.$'),
         ),
         findsOneWidget,
       );
@@ -400,10 +402,13 @@ void main() {
       expect(find.text('3 of 3'), findsOneWidget);
       expect(find.text('0:31 total'), findsOneWidget);
       expect(find.text('75%'), findsOneWidget);
-      expect(find.text('3 pops · 1 miss\nLevel 2 average 67%'), findsOneWidget);
+      expect(
+        find.text('3 pops · 1 miss\nDifficulty 2 average 67%'),
+        findsOneWidget,
+      );
       expect(find.text('1.50 s'), findsOneWidget);
       expect(
-        find.text('Average per balloon\nLevel 2 average 1.00 s'),
+        find.text('Average per balloon\nDifficulty 2 average 1.00 s'),
         findsOneWidget,
       );
     });

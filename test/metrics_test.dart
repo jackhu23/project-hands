@@ -59,6 +59,7 @@ RunRecord record({
     sessionId: 's',
     exercise: 'Balloon Touch',
     difficultyLevel: level,
+    holdMilliseconds: 0,
     balloonCount: 3,
     areaWidth: 1000,
     areaHeight: 600,

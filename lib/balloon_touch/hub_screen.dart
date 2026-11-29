@@ -8,6 +8,7 @@ import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
 import 'exercise_demo.dart';
 import 'exercise_screen.dart';
+import 'hold_practice.dart';
 import 'my_progress_tab.dart';
 import 'session.dart';
 
@@ -35,9 +36,11 @@ class BalloonTouchHub extends StatefulWidget {
 
 class _BalloonTouchHubState extends State<BalloonTouchHub>
     with SingleTickerProviderStateMixin {
-  /// Null until the remembered Difficulty Level loads; Start waits for it so
+  /// Null until the patient's unlocked levels load; Start waits for them so
   /// a run never starts at a level the Patient can't see.
   int? _level;
+  bool _starting = false;
+  int _planVersion = 0;
   int _balloons = _minBalloons;
   late int _tab = widget.initialTab;
 
@@ -62,38 +65,61 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
         : _tabFade.forward(from: 0);
   }
 
-  Future<int> _loadLevel() async =>
-      await widget.database.lastDifficultyLevel() ?? minDifficultyLevel;
+  Future<List<BalloonLevelRow>> _loadLevels() =>
+      widget.database.balloonPlan(widget.patientId);
 
-  void _start() {
-    // Created once here, not in the route builder, which can run again.
-    // The app's messenger outlives the hub, so Go again runs can use it.
-    final messenger = ScaffoldMessenger.of(context);
-    final session = Session(
-      patientId: widget.patientId,
-      balloonCount: _balloons,
-      difficultyLevel: _level!,
-      onChange: (s) => widget.database.saveSession(s).catchError((Object _) {
-        // A failed save mid-run is retried by the next one, and a SnackBar
-        // there would cover the stage, so only the run's last save tells.
-        if (s.status case SessionStatus.running || SessionStatus.paused) return;
-        messenger
-          ..clearSnackBars()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text(
-                "Couldn't save this run. Please tell your therapist.",
+  Future<void> _start() async {
+    if (_starting || _level == null) return;
+    setState(() => _starting = true);
+    try {
+      // Created once here, not in the route builder, which can run again.
+      // The app's messenger outlives the hub, so Go again runs can use it.
+      final messenger = ScaffoldMessenger.of(context);
+      final session = await widget.database.startBalloonLevel(
+        patientId: widget.patientId,
+        balloonCount: _balloons,
+        level: _level!,
+        onChange: (s) => widget.database.saveSession(s).catchError((Object _) {
+          // A failed save mid-run is retried by the next one, and a SnackBar
+          // there would cover the stage, so only the run's last save tells.
+          if (s.status case SessionStatus.running || SessionStatus.paused) {
+            return;
+          }
+          messenger
+            ..clearSnackBars()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text(
+                  "Couldn't save this run. Please tell your therapist.",
+                ),
               ),
-            ),
-          );
-      }),
-    );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ExerciseScreen(session: session, database: widget.database),
-      ),
-    );
+            );
+        }),
+      );
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ExerciseScreen(session: session, database: widget.database),
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _level = null;
+          _planVersion++;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't start this level. Please try again."),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   @override
@@ -169,17 +195,33 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
       children: [
         _oneLine(Text('STEP 2 · SET UP YOUR RUN', style: HandsText.eyebrow)),
         const SizedBox(height: HandsSizes.panelGap),
-        _oneLine(Text('Difficulty Level', style: HandsText.sectionTitle)),
+        _oneLine(Text('Choose your level', style: HandsText.sectionTitle)),
         const SizedBox(height: HandsSizes.controlGap),
-        LoadingSection<int>(
-          load: _loadLevel,
-          placeholder: minDifficultyLevel,
-          onLoaded: (level) => setState(() => _level = level),
-          builder: (_, _) => _LevelPicker(
-            selected: _level ?? minDifficultyLevel,
-            onChanged: (level) => setState(() => _level = level),
+        LoadingSection<List<BalloonLevelRow>>(
+          key: ValueKey(_planVersion),
+          load: _loadLevels,
+          placeholder: [
+            for (var n = 1; n <= 4; n++)
+              BalloonLevelRow(
+                patientId: widget.patientId,
+                level: n,
+                difficultyLevel: n,
+                unlocked: false,
+                holdMilliseconds: 0,
+              ),
+          ],
+          onLoaded: (plan) =>
+              setState(() => _level = plan.lastWhere((l) => l.unlocked).level),
+          builder: (_, plan) => _LevelPicker(
+            selected: _level,
+            plan: plan,
+            onChanged: (level) {
+              if (!_starting) setState(() => _level = level);
+            },
           ),
         ),
+        const SizedBox(height: HandsSizes.gapS),
+        Text('Complete a run to unlock the next level.', style: HandsText.hint),
         const SizedBox(height: HandsSizes.panelGap),
         Row(
           spacing: HandsSizes.controlGap,
@@ -199,7 +241,7 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
           ],
         ),
         const Spacer(),
-        _StartButton(onPressed: _level == null ? null : _start),
+        _StartButton(onPressed: _level == null || _starting ? null : _start),
       ],
     ),
   );
@@ -223,6 +265,12 @@ class _WatchHowCard extends StatelessWidget {
         _oneLine(Text('STEP 1 · WATCH HOW', style: HandsText.eyebrow)),
         // Loops while the card shows; tickers stop when a route covers it.
         const Expanded(child: ExerciseDemo()),
+        OutlinedButton(
+          onPressed: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const HoldPractice())),
+          child: const Text('Try touch, hold and lift'),
+        ),
       ],
     ),
   );
@@ -236,9 +284,15 @@ Widget _oneLine(Widget text) => FittedBox(
 );
 
 class _LevelPicker extends StatelessWidget {
-  const _LevelPicker({required this.selected, required this.onChanged});
+  const _LevelPicker({
+    required this.selected,
+    required this.plan,
+    required this.onChanged,
+  });
 
-  final int selected;
+  final List<BalloonLevelRow> plan;
+
+  final int? selected;
   final ValueChanged<int> onChanged;
 
   @override
@@ -251,14 +305,20 @@ class _LevelPicker extends StatelessWidget {
   );
 
   Widget _levelButton(int n) {
+    final setting = plan[n - 1];
+    final enabled = setting.unlocked && selected != null;
     final on = n == selected;
     final colour = on ? HandsColors.white : HandsColors.tealLink;
     final radius = BorderRadius.circular(HandsSizes.radiusCard);
     return Semantics(
       button: true,
       selected: on,
-      label: 'Difficulty Level $n',
-      onTap: () => onChanged(n),
+      label: 'Level $n',
+      value: enabled
+          ? 'Available, difficulty ${setting.difficultyLevel}'
+          : 'Locked. Complete level ${n - 1} first.',
+      enabled: enabled,
+      onTap: enabled ? () => onChanged(n) : null,
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -282,7 +342,7 @@ class _LevelPicker extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            onTap: () => onChanged(n),
+            onTap: enabled ? () => onChanged(n) : null,
             borderRadius: radius,
             child: SizedBox(
               height: HandsSizes.levelButtonH,
@@ -290,7 +350,14 @@ class _LevelPicker extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: HandsSizes.gapXS / 2,
                 children: [
-                  ZoneDiagram(level: n, color: colour),
+                  if (setting.unlocked)
+                    ZoneDiagram(level: setting.difficultyLevel, color: colour)
+                  else
+                    Icon(
+                      Icons.lock_outline,
+                      color: HandsColors.inkMuted,
+                      size: HandsSizes.zoneDiagramH,
+                    ),
                   Text(
                     '$n',
                     style: HandsText.levelNumber.copyWith(color: colour),

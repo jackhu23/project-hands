@@ -25,6 +25,7 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
 /// Starts a one-balloon run from the home screen.
 Future<void> startRun(WidgetTester tester) async {
   await tapAndSettle(tester, find.text('Balloon Touch'));
+  await tapAndSettle(tester, find.bySemanticsLabel('Level 1'));
   await tapAndSettle(tester, find.text('Start'));
 }
 
@@ -117,7 +118,7 @@ void main() {
     ]) {
       expect(find.bySemanticsLabel('$row, All: $value'), findsOneWidget);
     }
-    expect(find.text('RUNS BY LEVEL'), findsNothing);
+    expect(find.text('RUNS BY DIFFICULTY'), findsNothing);
 
     await tapAndSettle(tester, find.text('Go to Practice'));
 
@@ -134,8 +135,8 @@ void main() {
 
     for (final (column, runs, completed, stopped) in [
       ('All', 4, 3, 1),
-      ('Level 2', 2, 2, 0),
-      ('Level 4', 2, 1, 1),
+      ('Difficulty 2', 2, 2, 0),
+      ('Difficulty 4', 2, 1, 1),
     ]) {
       expect(find.bySemanticsLabel('Runs, $column: $runs'), findsOneWidget);
       expect(
@@ -153,8 +154,8 @@ void main() {
     }
     final headers = [
       'All',
-      'Level 2',
-      'Level 4',
+      'Difficulty 2',
+      'Difficulty 4',
     ].map((h) => tester.getCenter(find.text(h).first).dx);
     expect(headers, orderedEquals([...headers]..sort()));
     expect(
@@ -162,11 +163,11 @@ void main() {
       findsNothing,
     );
     expect(
-      find.bySemanticsLabel('Level 2: 2 runs, 2 completed, 0 stopped'),
+      find.bySemanticsLabel('Difficulty 2: 2 runs, 2 completed, 0 stopped'),
       findsOneWidget,
     );
     expect(
-      find.bySemanticsLabel('Level 4: 2 runs, 1 completed, 1 stopped'),
+      find.bySemanticsLabel('Difficulty 4: 2 runs, 1 completed, 1 stopped'),
       findsOneWidget,
     );
   });
@@ -180,8 +181,11 @@ void main() {
     await openHistory(tester);
 
     for (final level in [1, 2, 3, 4]) {
-      expect(find.text('L$level'), findsOneWidget);
-      expect(find.bySemanticsLabel('Runs, Level $level: 1'), findsOneWidget);
+      expect(find.text('D$level'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Runs, Difficulty $level: 1'),
+        findsOneWidget,
+      );
     }
   });
 
@@ -200,11 +204,11 @@ void main() {
     await openHistory(tester);
 
     expect(rowLabels(tester), [
-      '20 Nov 9:30 AM, level 4, 0 of 3 popped, no accuracy, 31 seconds, '
+      '20 Nov 9:30 AM, Difficulty 4, 0 of 3 popped, no accuracy, 31 seconds, '
           'stopped. Opens run summary.',
-      '1 Nov 2:05 PM, level 2, 3 of 3 popped, accuracy 75 percent, '
+      '1 Nov 2:05 PM, Difficulty 2, 3 of 3 popped, accuracy 75 percent, '
           '31 seconds, completed. Opens run summary.',
-      '7 Mar 2020 9:05 AM, level 3, 3 of 3 popped, accuracy 75 percent, '
+      '7 Mar 2020 9:05 AM, Difficulty 3, 3 of 3 popped, accuracy 75 percent, '
           '31 seconds, completed. Opens run summary.',
     ]);
     expect(find.text('STOPPED'), findsOneWidget);
@@ -230,16 +234,16 @@ void main() {
     await openHistory(tester);
 
     // The filter's segment; summary and row text don't form their own nodes.
-    await tapAndSettle(tester, find.bySemanticsLabel('Level 4').last);
+    await tapAndSettle(tester, find.bySemanticsLabel('Difficulty 4').last);
 
     expect(rows, findsOneWidget);
     expect(find.bySemanticsLabel('Runs, All: 3'), findsOneWidget);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Level 4').last),
+      tester.getSemantics(find.bySemanticsLabel('Difficulty 4').last),
       isSemantics(isButton: true, isSelected: true),
     );
     expect(
-      tester.getSize(find.bySemanticsLabel('All levels')).height,
+      tester.getSize(find.bySemanticsLabel('All difficulties')).height,
       greaterThanOrEqualTo(48),
     );
 
@@ -328,7 +332,11 @@ void main() {
     );
     expect(
       rowLabels(tester).first,
-      matches(RegExp(r'^\d+ \w{3} \d+:\d\d [AP]M, level 1, 0 of 1 popped')),
+      matches(
+        RegExp(
+          r'^\d+ \w{3} \d+:\d\d [AP]M, Level 1 · Difficulty 1, 0 of 1 popped',
+        ),
+      ),
     );
   });
 
@@ -338,7 +346,8 @@ void main() {
     await pumpApp(tester);
     await startRun(tester);
     await popBalloon(tester);
-    await tapAndSettle(tester, find.text("Back to today's plan"));
+    await tapAndSettle(tester, find.byTooltip('Back to my progress'));
+    await tapAndSettle(tester, find.byTooltip('Back'));
 
     await tapAndSettle(tester, find.text('Therapist'));
     await tapAndSettle(tester, find.text('Clear all data'));

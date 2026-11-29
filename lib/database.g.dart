@@ -210,6 +210,391 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
   }
 }
 
+class $BalloonLevelsTable extends BalloonLevels
+    with TableInfo<$BalloonLevelsTable, BalloonLevelRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BalloonLevelsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _patientIdMeta = const VerificationMeta(
+    'patientId',
+  );
+  @override
+  late final GeneratedColumn<String> patientId = GeneratedColumn<String>(
+    'patient_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES patients (id)',
+    ),
+  );
+  static const VerificationMeta _levelMeta = const VerificationMeta('level');
+  @override
+  late final GeneratedColumn<int> level = GeneratedColumn<int>(
+    'level',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _difficultyLevelMeta = const VerificationMeta(
+    'difficultyLevel',
+  );
+  @override
+  late final GeneratedColumn<int> difficultyLevel = GeneratedColumn<int>(
+    'difficulty_level',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _unlockedMeta = const VerificationMeta(
+    'unlocked',
+  );
+  @override
+  late final GeneratedColumn<bool> unlocked = GeneratedColumn<bool>(
+    'unlocked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("unlocked" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _holdMillisecondsMeta = const VerificationMeta(
+    'holdMilliseconds',
+  );
+  @override
+  late final GeneratedColumn<int> holdMilliseconds = GeneratedColumn<int>(
+    'hold_milliseconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    patientId,
+    level,
+    difficultyLevel,
+    unlocked,
+    holdMilliseconds,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'balloon_levels';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BalloonLevelRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('patient_id')) {
+      context.handle(
+        _patientIdMeta,
+        patientId.isAcceptableOrUnknown(data['patient_id']!, _patientIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_patientIdMeta);
+    }
+    if (data.containsKey('level')) {
+      context.handle(
+        _levelMeta,
+        level.isAcceptableOrUnknown(data['level']!, _levelMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_levelMeta);
+    }
+    if (data.containsKey('difficulty_level')) {
+      context.handle(
+        _difficultyLevelMeta,
+        difficultyLevel.isAcceptableOrUnknown(
+          data['difficulty_level']!,
+          _difficultyLevelMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_difficultyLevelMeta);
+    }
+    if (data.containsKey('unlocked')) {
+      context.handle(
+        _unlockedMeta,
+        unlocked.isAcceptableOrUnknown(data['unlocked']!, _unlockedMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_unlockedMeta);
+    }
+    if (data.containsKey('hold_milliseconds')) {
+      context.handle(
+        _holdMillisecondsMeta,
+        holdMilliseconds.isAcceptableOrUnknown(
+          data['hold_milliseconds']!,
+          _holdMillisecondsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {patientId, level};
+  @override
+  BalloonLevelRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BalloonLevelRow(
+      patientId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}patient_id'],
+      )!,
+      level: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}level'],
+      )!,
+      difficultyLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}difficulty_level'],
+      )!,
+      unlocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}unlocked'],
+      )!,
+      holdMilliseconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hold_milliseconds'],
+      )!,
+    );
+  }
+
+  @override
+  $BalloonLevelsTable createAlias(String alias) {
+    return $BalloonLevelsTable(attachedDatabase, alias);
+  }
+}
+
+class BalloonLevelRow extends DataClass implements Insertable<BalloonLevelRow> {
+  final String patientId;
+  final int level;
+  final int difficultyLevel;
+  final bool unlocked;
+  final int holdMilliseconds;
+  const BalloonLevelRow({
+    required this.patientId,
+    required this.level,
+    required this.difficultyLevel,
+    required this.unlocked,
+    required this.holdMilliseconds,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['patient_id'] = Variable<String>(patientId);
+    map['level'] = Variable<int>(level);
+    map['difficulty_level'] = Variable<int>(difficultyLevel);
+    map['unlocked'] = Variable<bool>(unlocked);
+    map['hold_milliseconds'] = Variable<int>(holdMilliseconds);
+    return map;
+  }
+
+  BalloonLevelsCompanion toCompanion(bool nullToAbsent) {
+    return BalloonLevelsCompanion(
+      patientId: Value(patientId),
+      level: Value(level),
+      difficultyLevel: Value(difficultyLevel),
+      unlocked: Value(unlocked),
+      holdMilliseconds: Value(holdMilliseconds),
+    );
+  }
+
+  factory BalloonLevelRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BalloonLevelRow(
+      patientId: serializer.fromJson<String>(json['patientId']),
+      level: serializer.fromJson<int>(json['level']),
+      difficultyLevel: serializer.fromJson<int>(json['difficultyLevel']),
+      unlocked: serializer.fromJson<bool>(json['unlocked']),
+      holdMilliseconds: serializer.fromJson<int>(json['holdMilliseconds']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'patientId': serializer.toJson<String>(patientId),
+      'level': serializer.toJson<int>(level),
+      'difficultyLevel': serializer.toJson<int>(difficultyLevel),
+      'unlocked': serializer.toJson<bool>(unlocked),
+      'holdMilliseconds': serializer.toJson<int>(holdMilliseconds),
+    };
+  }
+
+  BalloonLevelRow copyWith({
+    String? patientId,
+    int? level,
+    int? difficultyLevel,
+    bool? unlocked,
+    int? holdMilliseconds,
+  }) => BalloonLevelRow(
+    patientId: patientId ?? this.patientId,
+    level: level ?? this.level,
+    difficultyLevel: difficultyLevel ?? this.difficultyLevel,
+    unlocked: unlocked ?? this.unlocked,
+    holdMilliseconds: holdMilliseconds ?? this.holdMilliseconds,
+  );
+  BalloonLevelRow copyWithCompanion(BalloonLevelsCompanion data) {
+    return BalloonLevelRow(
+      patientId: data.patientId.present ? data.patientId.value : this.patientId,
+      level: data.level.present ? data.level.value : this.level,
+      difficultyLevel: data.difficultyLevel.present
+          ? data.difficultyLevel.value
+          : this.difficultyLevel,
+      unlocked: data.unlocked.present ? data.unlocked.value : this.unlocked,
+      holdMilliseconds: data.holdMilliseconds.present
+          ? data.holdMilliseconds.value
+          : this.holdMilliseconds,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BalloonLevelRow(')
+          ..write('patientId: $patientId, ')
+          ..write('level: $level, ')
+          ..write('difficultyLevel: $difficultyLevel, ')
+          ..write('unlocked: $unlocked, ')
+          ..write('holdMilliseconds: $holdMilliseconds')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    patientId,
+    level,
+    difficultyLevel,
+    unlocked,
+    holdMilliseconds,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BalloonLevelRow &&
+          other.patientId == this.patientId &&
+          other.level == this.level &&
+          other.difficultyLevel == this.difficultyLevel &&
+          other.unlocked == this.unlocked &&
+          other.holdMilliseconds == this.holdMilliseconds);
+}
+
+class BalloonLevelsCompanion extends UpdateCompanion<BalloonLevelRow> {
+  final Value<String> patientId;
+  final Value<int> level;
+  final Value<int> difficultyLevel;
+  final Value<bool> unlocked;
+  final Value<int> holdMilliseconds;
+  final Value<int> rowid;
+  const BalloonLevelsCompanion({
+    this.patientId = const Value.absent(),
+    this.level = const Value.absent(),
+    this.difficultyLevel = const Value.absent(),
+    this.unlocked = const Value.absent(),
+    this.holdMilliseconds = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BalloonLevelsCompanion.insert({
+    required String patientId,
+    required int level,
+    required int difficultyLevel,
+    required bool unlocked,
+    this.holdMilliseconds = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : patientId = Value(patientId),
+       level = Value(level),
+       difficultyLevel = Value(difficultyLevel),
+       unlocked = Value(unlocked);
+  static Insertable<BalloonLevelRow> custom({
+    Expression<String>? patientId,
+    Expression<int>? level,
+    Expression<int>? difficultyLevel,
+    Expression<bool>? unlocked,
+    Expression<int>? holdMilliseconds,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (patientId != null) 'patient_id': patientId,
+      if (level != null) 'level': level,
+      if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
+      if (unlocked != null) 'unlocked': unlocked,
+      if (holdMilliseconds != null) 'hold_milliseconds': holdMilliseconds,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BalloonLevelsCompanion copyWith({
+    Value<String>? patientId,
+    Value<int>? level,
+    Value<int>? difficultyLevel,
+    Value<bool>? unlocked,
+    Value<int>? holdMilliseconds,
+    Value<int>? rowid,
+  }) {
+    return BalloonLevelsCompanion(
+      patientId: patientId ?? this.patientId,
+      level: level ?? this.level,
+      difficultyLevel: difficultyLevel ?? this.difficultyLevel,
+      unlocked: unlocked ?? this.unlocked,
+      holdMilliseconds: holdMilliseconds ?? this.holdMilliseconds,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (patientId.present) {
+      map['patient_id'] = Variable<String>(patientId.value);
+    }
+    if (level.present) {
+      map['level'] = Variable<int>(level.value);
+    }
+    if (difficultyLevel.present) {
+      map['difficulty_level'] = Variable<int>(difficultyLevel.value);
+    }
+    if (unlocked.present) {
+      map['unlocked'] = Variable<bool>(unlocked.value);
+    }
+    if (holdMilliseconds.present) {
+      map['hold_milliseconds'] = Variable<int>(holdMilliseconds.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BalloonLevelsCompanion(')
+          ..write('patientId: $patientId, ')
+          ..write('level: $level, ')
+          ..write('difficultyLevel: $difficultyLevel, ')
+          ..write('unlocked: $unlocked, ')
+          ..write('holdMilliseconds: $holdMilliseconds, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SessionsTable extends Sessions
     with TableInfo<$SessionsTable, SessionRow> {
   @override
@@ -586,6 +971,40 @@ class $ExerciseRunsTable extends ExerciseRuns
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _progressionLevelMeta = const VerificationMeta(
+    'progressionLevel',
+  );
+  @override
+  late final GeneratedColumn<int> progressionLevel = GeneratedColumn<int>(
+    'progression_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _holdMillisecondsMeta = const VerificationMeta(
+    'holdMilliseconds',
+  );
+  @override
+  late final GeneratedColumn<int> holdMilliseconds = GeneratedColumn<int>(
+    'hold_milliseconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _unlockedLevelMeta = const VerificationMeta(
+    'unlockedLevel',
+  );
+  @override
+  late final GeneratedColumn<int> unlockedLevel = GeneratedColumn<int>(
+    'unlocked_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _areaWidthMeta = const VerificationMeta(
     'areaWidth',
   );
@@ -646,6 +1065,9 @@ class $ExerciseRunsTable extends ExerciseRuns
     exercise,
     difficultyLevel,
     balloonCount,
+    progressionLevel,
+    holdMilliseconds,
+    unlockedLevel,
     areaWidth,
     areaHeight,
     startedAt,
@@ -707,6 +1129,33 @@ class $ExerciseRunsTable extends ExerciseRuns
     } else if (isInserting) {
       context.missing(_balloonCountMeta);
     }
+    if (data.containsKey('progression_level')) {
+      context.handle(
+        _progressionLevelMeta,
+        progressionLevel.isAcceptableOrUnknown(
+          data['progression_level']!,
+          _progressionLevelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('hold_milliseconds')) {
+      context.handle(
+        _holdMillisecondsMeta,
+        holdMilliseconds.isAcceptableOrUnknown(
+          data['hold_milliseconds']!,
+          _holdMillisecondsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('unlocked_level')) {
+      context.handle(
+        _unlockedLevelMeta,
+        unlockedLevel.isAcceptableOrUnknown(
+          data['unlocked_level']!,
+          _unlockedLevelMeta,
+        ),
+      );
+    }
     if (data.containsKey('area_width')) {
       context.handle(
         _areaWidthMeta,
@@ -766,6 +1215,18 @@ class $ExerciseRunsTable extends ExerciseRuns
         DriftSqlType.int,
         data['${effectivePrefix}balloon_count'],
       )!,
+      progressionLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}progression_level'],
+      ),
+      holdMilliseconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hold_milliseconds'],
+      )!,
+      unlockedLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}unlocked_level'],
+      ),
       areaWidth: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}area_width'],
@@ -808,6 +1269,11 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
   final String exercise;
   final int difficultyLevel;
   final int balloonCount;
+  final int? progressionLevel;
+  final int holdMilliseconds;
+
+  /// The reward first granted by this run, retained across repeated saves.
+  final int? unlockedLevel;
 
   /// The play area in logical pixels; Trial positions are relative to its
   /// top-left.
@@ -824,6 +1290,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     required this.exercise,
     required this.difficultyLevel,
     required this.balloonCount,
+    this.progressionLevel,
+    required this.holdMilliseconds,
+    this.unlockedLevel,
     required this.areaWidth,
     required this.areaHeight,
     required this.startedAt,
@@ -838,6 +1307,13 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     map['exercise'] = Variable<String>(exercise);
     map['difficulty_level'] = Variable<int>(difficultyLevel);
     map['balloon_count'] = Variable<int>(balloonCount);
+    if (!nullToAbsent || progressionLevel != null) {
+      map['progression_level'] = Variable<int>(progressionLevel);
+    }
+    map['hold_milliseconds'] = Variable<int>(holdMilliseconds);
+    if (!nullToAbsent || unlockedLevel != null) {
+      map['unlocked_level'] = Variable<int>(unlockedLevel);
+    }
     map['area_width'] = Variable<double>(areaWidth);
     map['area_height'] = Variable<double>(areaHeight);
     map['started_at'] = Variable<DateTime>(startedAt);
@@ -859,6 +1335,13 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       exercise: Value(exercise),
       difficultyLevel: Value(difficultyLevel),
       balloonCount: Value(balloonCount),
+      progressionLevel: progressionLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(progressionLevel),
+      holdMilliseconds: Value(holdMilliseconds),
+      unlockedLevel: unlockedLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(unlockedLevel),
       areaWidth: Value(areaWidth),
       areaHeight: Value(areaHeight),
       startedAt: Value(startedAt),
@@ -882,6 +1365,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       exercise: serializer.fromJson<String>(json['exercise']),
       difficultyLevel: serializer.fromJson<int>(json['difficultyLevel']),
       balloonCount: serializer.fromJson<int>(json['balloonCount']),
+      progressionLevel: serializer.fromJson<int?>(json['progressionLevel']),
+      holdMilliseconds: serializer.fromJson<int>(json['holdMilliseconds']),
+      unlockedLevel: serializer.fromJson<int?>(json['unlockedLevel']),
       areaWidth: serializer.fromJson<double>(json['areaWidth']),
       areaHeight: serializer.fromJson<double>(json['areaHeight']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
@@ -900,6 +1386,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       'exercise': serializer.toJson<String>(exercise),
       'difficultyLevel': serializer.toJson<int>(difficultyLevel),
       'balloonCount': serializer.toJson<int>(balloonCount),
+      'progressionLevel': serializer.toJson<int?>(progressionLevel),
+      'holdMilliseconds': serializer.toJson<int>(holdMilliseconds),
+      'unlockedLevel': serializer.toJson<int?>(unlockedLevel),
       'areaWidth': serializer.toJson<double>(areaWidth),
       'areaHeight': serializer.toJson<double>(areaHeight),
       'startedAt': serializer.toJson<DateTime>(startedAt),
@@ -916,6 +1405,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     String? exercise,
     int? difficultyLevel,
     int? balloonCount,
+    Value<int?> progressionLevel = const Value.absent(),
+    int? holdMilliseconds,
+    Value<int?> unlockedLevel = const Value.absent(),
     double? areaWidth,
     double? areaHeight,
     DateTime? startedAt,
@@ -927,6 +1419,13 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     exercise: exercise ?? this.exercise,
     difficultyLevel: difficultyLevel ?? this.difficultyLevel,
     balloonCount: balloonCount ?? this.balloonCount,
+    progressionLevel: progressionLevel.present
+        ? progressionLevel.value
+        : this.progressionLevel,
+    holdMilliseconds: holdMilliseconds ?? this.holdMilliseconds,
+    unlockedLevel: unlockedLevel.present
+        ? unlockedLevel.value
+        : this.unlockedLevel,
     areaWidth: areaWidth ?? this.areaWidth,
     areaHeight: areaHeight ?? this.areaHeight,
     startedAt: startedAt ?? this.startedAt,
@@ -944,6 +1443,15 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       balloonCount: data.balloonCount.present
           ? data.balloonCount.value
           : this.balloonCount,
+      progressionLevel: data.progressionLevel.present
+          ? data.progressionLevel.value
+          : this.progressionLevel,
+      holdMilliseconds: data.holdMilliseconds.present
+          ? data.holdMilliseconds.value
+          : this.holdMilliseconds,
+      unlockedLevel: data.unlockedLevel.present
+          ? data.unlockedLevel.value
+          : this.unlockedLevel,
       areaWidth: data.areaWidth.present ? data.areaWidth.value : this.areaWidth,
       areaHeight: data.areaHeight.present
           ? data.areaHeight.value
@@ -962,6 +1470,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
           ..write('exercise: $exercise, ')
           ..write('difficultyLevel: $difficultyLevel, ')
           ..write('balloonCount: $balloonCount, ')
+          ..write('progressionLevel: $progressionLevel, ')
+          ..write('holdMilliseconds: $holdMilliseconds, ')
+          ..write('unlockedLevel: $unlockedLevel, ')
           ..write('areaWidth: $areaWidth, ')
           ..write('areaHeight: $areaHeight, ')
           ..write('startedAt: $startedAt, ')
@@ -978,6 +1489,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     exercise,
     difficultyLevel,
     balloonCount,
+    progressionLevel,
+    holdMilliseconds,
+    unlockedLevel,
     areaWidth,
     areaHeight,
     startedAt,
@@ -993,6 +1507,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
           other.exercise == this.exercise &&
           other.difficultyLevel == this.difficultyLevel &&
           other.balloonCount == this.balloonCount &&
+          other.progressionLevel == this.progressionLevel &&
+          other.holdMilliseconds == this.holdMilliseconds &&
+          other.unlockedLevel == this.unlockedLevel &&
           other.areaWidth == this.areaWidth &&
           other.areaHeight == this.areaHeight &&
           other.startedAt == this.startedAt &&
@@ -1006,6 +1523,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
   final Value<String> exercise;
   final Value<int> difficultyLevel;
   final Value<int> balloonCount;
+  final Value<int?> progressionLevel;
+  final Value<int> holdMilliseconds;
+  final Value<int?> unlockedLevel;
   final Value<double> areaWidth;
   final Value<double> areaHeight;
   final Value<DateTime> startedAt;
@@ -1018,6 +1538,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     this.exercise = const Value.absent(),
     this.difficultyLevel = const Value.absent(),
     this.balloonCount = const Value.absent(),
+    this.progressionLevel = const Value.absent(),
+    this.holdMilliseconds = const Value.absent(),
+    this.unlockedLevel = const Value.absent(),
     this.areaWidth = const Value.absent(),
     this.areaHeight = const Value.absent(),
     this.startedAt = const Value.absent(),
@@ -1031,6 +1554,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     required String exercise,
     required int difficultyLevel,
     required int balloonCount,
+    this.progressionLevel = const Value.absent(),
+    this.holdMilliseconds = const Value.absent(),
+    this.unlockedLevel = const Value.absent(),
     required double areaWidth,
     required double areaHeight,
     required DateTime startedAt,
@@ -1051,6 +1577,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     Expression<String>? exercise,
     Expression<int>? difficultyLevel,
     Expression<int>? balloonCount,
+    Expression<int>? progressionLevel,
+    Expression<int>? holdMilliseconds,
+    Expression<int>? unlockedLevel,
     Expression<double>? areaWidth,
     Expression<double>? areaHeight,
     Expression<DateTime>? startedAt,
@@ -1064,6 +1593,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
       if (exercise != null) 'exercise': exercise,
       if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
       if (balloonCount != null) 'balloon_count': balloonCount,
+      if (progressionLevel != null) 'progression_level': progressionLevel,
+      if (holdMilliseconds != null) 'hold_milliseconds': holdMilliseconds,
+      if (unlockedLevel != null) 'unlocked_level': unlockedLevel,
       if (areaWidth != null) 'area_width': areaWidth,
       if (areaHeight != null) 'area_height': areaHeight,
       if (startedAt != null) 'started_at': startedAt,
@@ -1079,6 +1611,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     Value<String>? exercise,
     Value<int>? difficultyLevel,
     Value<int>? balloonCount,
+    Value<int?>? progressionLevel,
+    Value<int>? holdMilliseconds,
+    Value<int?>? unlockedLevel,
     Value<double>? areaWidth,
     Value<double>? areaHeight,
     Value<DateTime>? startedAt,
@@ -1092,6 +1627,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
       exercise: exercise ?? this.exercise,
       difficultyLevel: difficultyLevel ?? this.difficultyLevel,
       balloonCount: balloonCount ?? this.balloonCount,
+      progressionLevel: progressionLevel ?? this.progressionLevel,
+      holdMilliseconds: holdMilliseconds ?? this.holdMilliseconds,
+      unlockedLevel: unlockedLevel ?? this.unlockedLevel,
       areaWidth: areaWidth ?? this.areaWidth,
       areaHeight: areaHeight ?? this.areaHeight,
       startedAt: startedAt ?? this.startedAt,
@@ -1118,6 +1656,15 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     }
     if (balloonCount.present) {
       map['balloon_count'] = Variable<int>(balloonCount.value);
+    }
+    if (progressionLevel.present) {
+      map['progression_level'] = Variable<int>(progressionLevel.value);
+    }
+    if (holdMilliseconds.present) {
+      map['hold_milliseconds'] = Variable<int>(holdMilliseconds.value);
+    }
+    if (unlockedLevel.present) {
+      map['unlocked_level'] = Variable<int>(unlockedLevel.value);
     }
     if (areaWidth.present) {
       map['area_width'] = Variable<double>(areaWidth.value);
@@ -1150,6 +1697,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
           ..write('exercise: $exercise, ')
           ..write('difficultyLevel: $difficultyLevel, ')
           ..write('balloonCount: $balloonCount, ')
+          ..write('progressionLevel: $progressionLevel, ')
+          ..write('holdMilliseconds: $holdMilliseconds, ')
+          ..write('unlockedLevel: $unlockedLevel, ')
           ..write('areaWidth: $areaWidth, ')
           ..write('areaHeight: $areaHeight, ')
           ..write('startedAt: $startedAt, ')
@@ -3000,6 +3550,7 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
   _$HandsDatabase(QueryExecutor e) : super(e);
   $HandsDatabaseManager get managers => $HandsDatabaseManager(this);
   late final $PatientsTable patients = $PatientsTable(this);
+  late final $BalloonLevelsTable balloonLevels = $BalloonLevelsTable(this);
   late final $SessionsTable sessions = $SessionsTable(this);
   late final $ExerciseRunsTable exerciseRuns = $ExerciseRunsTable(this);
   late final $TrialsTable trials = $TrialsTable(this);
@@ -3012,6 +3563,7 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     patients,
+    balloonLevels,
     sessions,
     exerciseRuns,
     trials,
@@ -3038,6 +3590,24 @@ typedef $$PatientsTableUpdateCompanionBuilder = PatientsCompanion Function({
 final class $$PatientsTableReferences
     extends BaseReferences<_$HandsDatabase, $PatientsTable, PatientRow> {
   $$PatientsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$BalloonLevelsTable, List<BalloonLevelRow>>
+  _balloonLevelsRefsTable(_$HandsDatabase db) => MultiTypedResultKey.fromTable(
+    db.balloonLevels,
+    aliasName: 'patients__id__balloon_levels__patient_id',
+  );
+
+  $$BalloonLevelsTableProcessedTableManager get balloonLevelsRefs {
+    final manager = $$BalloonLevelsTableTableManager(
+      $_db,
+      $_db.balloonLevels,
+    ).filter((f) => f.patientId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_balloonLevelsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 
   static MultiTypedResultKey<$SessionsTable, List<SessionRow>>
   _sessionsRefsTable(_$HandsDatabase db) => MultiTypedResultKey.fromTable(
@@ -3076,6 +3646,31 @@ class $$PatientsTableFilterComposer
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> balloonLevelsRefs(
+    Expression<bool> Function($$BalloonLevelsTableFilterComposer f) f,
+  ) {
+    final $$BalloonLevelsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.balloonLevels,
+      getReferencedColumn: (t) => t.patientId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BalloonLevelsTableFilterComposer(
+            $db: $db,
+            $table: $db.balloonLevels,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> sessionsRefs(
     Expression<bool> Function($$SessionsTableFilterComposer f) f,
@@ -3138,6 +3733,31 @@ class $$PatientsTableAnnotationComposer
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
+  Expression<T> balloonLevelsRefs<T extends Object>(
+    Expression<T> Function($$BalloonLevelsTableAnnotationComposer a) f,
+  ) {
+    final $$BalloonLevelsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.balloonLevels,
+      getReferencedColumn: (t) => t.patientId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BalloonLevelsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.balloonLevels,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> sessionsRefs<T extends Object>(
     Expression<T> Function($$SessionsTableAnnotationComposer a) f,
   ) {
@@ -3177,7 +3797,7 @@ class $$PatientsTableTableManager
           $$PatientsTableUpdateCompanionBuilder,
           (PatientRow, $$PatientsTableReferences),
           PatientRow,
-          PrefetchHooks Function({bool sessionsRefs})
+          PrefetchHooks Function({bool balloonLevelsRefs, bool sessionsRefs})
         > {
   $$PatientsTableTableManager(_$HandsDatabase db, $PatientsTable table)
     : super(
@@ -3213,33 +3833,61 @@ class $$PatientsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({sessionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (sessionsRefs) db.sessions],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (sessionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      PatientRow,
-                      $PatientsTable,
-                      SessionRow,
-                      $SessionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$PatientsTableReferences
-                          ._sessionsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$PatientsTableReferences(db, table, p0).sessionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'patient_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({balloonLevelsRefs = false, sessionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (balloonLevelsRefs) db.balloonLevels,
+                    if (sessionsRefs) db.sessions,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (balloonLevelsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PatientRow,
+                          $PatientsTable,
+                          BalloonLevelRow,
+                          $BalloonLevelsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PatientsTableReferences
+                              ._balloonLevelsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PatientsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).balloonLevelsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'patient_id',
+                          typedResults: items,
+                        ),
+                      if (sessionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          PatientRow,
+                          $PatientsTable,
+                          SessionRow,
+                          $SessionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$PatientsTableReferences
+                              ._sessionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$PatientsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).sessionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'patient_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -3256,7 +3904,333 @@ typedef $$PatientsTableProcessedTableManager =
       $$PatientsTableUpdateCompanionBuilder,
       (PatientRow, $$PatientsTableReferences),
       PatientRow,
-      PrefetchHooks Function({bool sessionsRefs})
+      PrefetchHooks Function({bool balloonLevelsRefs, bool sessionsRefs})
+    >;
+typedef $$BalloonLevelsTableCreateCompanionBuilder =
+    BalloonLevelsCompanion Function({
+      required String patientId,
+      required int level,
+      required int difficultyLevel,
+      required bool unlocked,
+      Value<int> holdMilliseconds,
+      Value<int> rowid,
+    });
+typedef $$BalloonLevelsTableUpdateCompanionBuilder =
+    BalloonLevelsCompanion Function({
+      Value<String> patientId,
+      Value<int> level,
+      Value<int> difficultyLevel,
+      Value<bool> unlocked,
+      Value<int> holdMilliseconds,
+      Value<int> rowid,
+    });
+
+final class $$BalloonLevelsTableReferences
+    extends
+        BaseReferences<_$HandsDatabase, $BalloonLevelsTable, BalloonLevelRow> {
+  $$BalloonLevelsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $PatientsTable _patientIdTable(_$HandsDatabase db) =>
+      db.patients.createAlias('balloon_levels__patient_id__patients__id');
+
+  $$PatientsTableProcessedTableManager get patientId {
+    final $_column = $_itemColumn<String>('patient_id')!;
+
+    final manager = $$PatientsTableTableManager(
+      $_db,
+      $_db.patients,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_patientIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BalloonLevelsTableFilterComposer
+    extends Composer<_$HandsDatabase, $BalloonLevelsTable> {
+  $$BalloonLevelsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get difficultyLevel => $composableBuilder(
+    column: $table.difficultyLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get unlocked => $composableBuilder(
+    column: $table.unlocked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$PatientsTableFilterComposer get patientId {
+    final $$PatientsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.patientId,
+      referencedTable: $db.patients,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PatientsTableFilterComposer(
+            $db: $db,
+            $table: $db.patients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BalloonLevelsTableOrderingComposer
+    extends Composer<_$HandsDatabase, $BalloonLevelsTable> {
+  $$BalloonLevelsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get level => $composableBuilder(
+    column: $table.level,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get difficultyLevel => $composableBuilder(
+    column: $table.difficultyLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get unlocked => $composableBuilder(
+    column: $table.unlocked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$PatientsTableOrderingComposer get patientId {
+    final $$PatientsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.patientId,
+      referencedTable: $db.patients,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PatientsTableOrderingComposer(
+            $db: $db,
+            $table: $db.patients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BalloonLevelsTableAnnotationComposer
+    extends Composer<_$HandsDatabase, $BalloonLevelsTable> {
+  $$BalloonLevelsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get level =>
+      $composableBuilder(column: $table.level, builder: (column) => column);
+
+  GeneratedColumn<int> get difficultyLevel => $composableBuilder(
+    column: $table.difficultyLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get unlocked =>
+      $composableBuilder(column: $table.unlocked, builder: (column) => column);
+
+  GeneratedColumn<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => column,
+  );
+
+  $$PatientsTableAnnotationComposer get patientId {
+    final $$PatientsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.patientId,
+      referencedTable: $db.patients,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$PatientsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.patients,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BalloonLevelsTableTableManager
+    extends
+        RootTableManager<
+          _$HandsDatabase,
+          $BalloonLevelsTable,
+          BalloonLevelRow,
+          $$BalloonLevelsTableFilterComposer,
+          $$BalloonLevelsTableOrderingComposer,
+          $$BalloonLevelsTableAnnotationComposer,
+          $$BalloonLevelsTableCreateCompanionBuilder,
+          $$BalloonLevelsTableUpdateCompanionBuilder,
+          (BalloonLevelRow, $$BalloonLevelsTableReferences),
+          BalloonLevelRow,
+          PrefetchHooks Function({bool patientId})
+        > {
+  $$BalloonLevelsTableTableManager(
+    _$HandsDatabase db,
+    $BalloonLevelsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BalloonLevelsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BalloonLevelsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BalloonLevelsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> patientId = const Value.absent(),
+                Value<int> level = const Value.absent(),
+                Value<int> difficultyLevel = const Value.absent(),
+                Value<bool> unlocked = const Value.absent(),
+                Value<int> holdMilliseconds = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BalloonLevelsCompanion(
+                patientId: patientId,
+                level: level,
+                difficultyLevel: difficultyLevel,
+                unlocked: unlocked,
+                holdMilliseconds: holdMilliseconds,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String patientId,
+                required int level,
+                required int difficultyLevel,
+                required bool unlocked,
+                Value<int> holdMilliseconds = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BalloonLevelsCompanion.insert(
+                patientId: patientId,
+                level: level,
+                difficultyLevel: difficultyLevel,
+                unlocked: unlocked,
+                holdMilliseconds: holdMilliseconds,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BalloonLevelsTable, BalloonLevelRow>(table),
+                  $$BalloonLevelsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({patientId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (patientId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.patientId,
+                        referencedTable: $$BalloonLevelsTableReferences
+                            ._patientIdTable(db),
+                        referencedColumn: $$BalloonLevelsTableReferences
+                            ._patientIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BalloonLevelsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$HandsDatabase,
+      $BalloonLevelsTable,
+      BalloonLevelRow,
+      $$BalloonLevelsTableFilterComposer,
+      $$BalloonLevelsTableOrderingComposer,
+      $$BalloonLevelsTableAnnotationComposer,
+      $$BalloonLevelsTableCreateCompanionBuilder,
+      $$BalloonLevelsTableUpdateCompanionBuilder,
+      (BalloonLevelRow, $$BalloonLevelsTableReferences),
+      BalloonLevelRow,
+      PrefetchHooks Function({bool patientId})
     >;
 typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
   required String id,
@@ -3651,6 +4625,9 @@ typedef $$ExerciseRunsTableCreateCompanionBuilder =
       required String exercise,
       required int difficultyLevel,
       required int balloonCount,
+      Value<int?> progressionLevel,
+      Value<int> holdMilliseconds,
+      Value<int?> unlockedLevel,
       required double areaWidth,
       required double areaHeight,
       required DateTime startedAt,
@@ -3665,6 +4642,9 @@ typedef $$ExerciseRunsTableUpdateCompanionBuilder =
       Value<String> exercise,
       Value<int> difficultyLevel,
       Value<int> balloonCount,
+      Value<int?> progressionLevel,
+      Value<int> holdMilliseconds,
+      Value<int?> unlockedLevel,
       Value<double> areaWidth,
       Value<double> areaHeight,
       Value<DateTime> startedAt,
@@ -3760,6 +4740,21 @@ class $$ExerciseRunsTableFilterComposer
 
   ColumnFilters<int> get balloonCount => $composableBuilder(
     column: $table.balloonCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get progressionLevel => $composableBuilder(
+    column: $table.progressionLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get unlockedLevel => $composableBuilder(
+    column: $table.unlockedLevel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3892,6 +4887,21 @@ class $$ExerciseRunsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get progressionLevel => $composableBuilder(
+    column: $table.progressionLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get unlockedLevel => $composableBuilder(
+    column: $table.unlockedLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get areaWidth => $composableBuilder(
     column: $table.areaWidth,
     builder: (column) => ColumnOrderings(column),
@@ -3963,6 +4973,21 @@ class $$ExerciseRunsTableAnnotationComposer
 
   GeneratedColumn<int> get balloonCount => $composableBuilder(
     column: $table.balloonCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get progressionLevel => $composableBuilder(
+    column: $table.progressionLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get holdMilliseconds => $composableBuilder(
+    column: $table.holdMilliseconds,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get unlockedLevel => $composableBuilder(
+    column: $table.unlockedLevel,
     builder: (column) => column,
   );
 
@@ -4094,6 +5119,9 @@ class $$ExerciseRunsTableTableManager
                 Value<String> exercise = const Value.absent(),
                 Value<int> difficultyLevel = const Value.absent(),
                 Value<int> balloonCount = const Value.absent(),
+                Value<int?> progressionLevel = const Value.absent(),
+                Value<int> holdMilliseconds = const Value.absent(),
+                Value<int?> unlockedLevel = const Value.absent(),
                 Value<double> areaWidth = const Value.absent(),
                 Value<double> areaHeight = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
@@ -4106,6 +5134,9 @@ class $$ExerciseRunsTableTableManager
                 exercise: exercise,
                 difficultyLevel: difficultyLevel,
                 balloonCount: balloonCount,
+                progressionLevel: progressionLevel,
+                holdMilliseconds: holdMilliseconds,
+                unlockedLevel: unlockedLevel,
                 areaWidth: areaWidth,
                 areaHeight: areaHeight,
                 startedAt: startedAt,
@@ -4120,6 +5151,9 @@ class $$ExerciseRunsTableTableManager
                 required String exercise,
                 required int difficultyLevel,
                 required int balloonCount,
+                Value<int?> progressionLevel = const Value.absent(),
+                Value<int> holdMilliseconds = const Value.absent(),
+                Value<int?> unlockedLevel = const Value.absent(),
                 required double areaWidth,
                 required double areaHeight,
                 required DateTime startedAt,
@@ -4132,6 +5166,9 @@ class $$ExerciseRunsTableTableManager
                 exercise: exercise,
                 difficultyLevel: difficultyLevel,
                 balloonCount: balloonCount,
+                progressionLevel: progressionLevel,
+                holdMilliseconds: holdMilliseconds,
+                unlockedLevel: unlockedLevel,
                 areaWidth: areaWidth,
                 areaHeight: areaHeight,
                 startedAt: startedAt,
@@ -5834,6 +6871,8 @@ class $HandsDatabaseManager {
   $HandsDatabaseManager(this._db);
   $$PatientsTableTableManager get patients =>
       $$PatientsTableTableManager(_db, _db.patients);
+  $$BalloonLevelsTableTableManager get balloonLevels =>
+      $$BalloonLevelsTableTableManager(_db, _db.balloonLevels);
   $$SessionsTableTableManager get sessions =>
       $$SessionsTableTableManager(_db, _db.sessions);
   $$ExerciseRunsTableTableManager get exerciseRuns =>

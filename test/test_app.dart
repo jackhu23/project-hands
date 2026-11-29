@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,4 +36,15 @@ Future<HandsDatabase> pumpApp(
   final patientId = await db.launch();
   await tester.pumpWidget(HandsApp(database: db, patientId: patientId));
   return db;
+}
+
+/// History/recording fixtures can exercise any placement without fabricating
+/// extra completed runs. Unlock behavior is tested separately against a fresh
+/// database in balloon_levels_database_test and balloon_levels_ui_test.
+Future<void> seedUnlockedBalloonLevels(WidgetTester tester) async {
+  final app = tester.widget<HandsApp>(find.byType(HandsApp));
+  await app.database.balloonPlan(app.patientId);
+  await (app.database.update(app.database.balloonLevels)
+        ..where((row) => row.patientId.equals(app.patientId)))
+      .write(const BalloonLevelsCompanion(unlocked: Value(true)));
 }

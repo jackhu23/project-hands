@@ -122,6 +122,13 @@ double? runAccuracy(RunRecord r) {
   return accuracy(pops: c.pops, misses: c.misses);
 }
 
+/// Reward level and the placement difficulty actually used by this run.
+/// Older runs predate reward levels and have only a difficulty.
+String runSettingLabel(ExerciseRunRow run) => [
+  if (run.progressionLevel case final level?) 'Level $level',
+  'Difficulty ${run.difficultyLevel}',
+].join(' · ');
+
 /// The runs at Difficulty Level [level], or every run when it's null.
 List<RunRecord> atLevel(Iterable<RunRecord> runs, int? level) => [
   for (final r in runs)

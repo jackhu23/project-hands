@@ -155,7 +155,11 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
     final columns = [
       ('All', 'All', countRuns(runs)),
       for (final l in levels)
-        (short ? 'L$l' : 'Level $l', 'Level $l', countRuns(atLevel(runs, l))),
+        (
+          short ? 'D$l' : 'Difficulty $l',
+          'Difficulty $l',
+          countRuns(atLevel(runs, l)),
+        ),
     ];
     final rows = <(String, String Function(RunCounts))>[
       ('Runs', (c) => '${c.runs}'),
@@ -273,12 +277,12 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: HandsSizes.tableGap,
         children: [
-          Text('RUNS BY LEVEL', style: HandsText.cardEyebrow),
+          Text('RUNS BY DIFFICULTY', style: HandsText.cardEyebrow),
           for (final l in levels)
             if (countRuns(atLevel(runs, l)) case final c)
               Semantics(
                 label:
-                    'Level $l: ${c.runs} run${c.runs == 1 ? '' : 's'}, '
+                    'Difficulty $l: ${c.runs} run${c.runs == 1 ? '' : 's'}, '
                     '${c.completed} completed, ${c.stopped} stopped',
                 excludeSemantics: true,
                 child: Row(
@@ -286,7 +290,10 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
                   children: [
                     SizedBox(
                       width: HandsSizes.levelLabelW,
-                      child: Text('Level $l', style: HandsText.rowTitle),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Difficulty $l', style: HandsText.rowTitle),
+                      ),
                     ),
                     Expanded(
                       child: Container(
@@ -399,8 +406,8 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          segment('All levels', null),
-          for (final l in levels) segment('Level $l', l),
+          segment('All difficulties', null),
+          for (final l in levels) segment('Difficulty $l', l),
         ],
       ),
     );
@@ -432,7 +439,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
             ),
             child: _cells([
               head('DATE & TIME'),
-              head('LEVEL'),
+              head('SETTINGS'),
               head('POPPED'),
               head('ACCURACY', TextAlign.end),
               head('TIME', TextAlign.end),
@@ -479,7 +486,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       excludeSemantics: true,
       onTap: open,
       label:
-          '$date $time, level ${run.difficultyLevel}, '
+          '$date $time, ${runSettingLabel(run)}, '
           '$popped of ${run.balloonCount} popped, '
           '${accuracy == null ? 'no accuracy' : 'accuracy ${(accuracy * 100).round()} percent'}, '
           '${spokenDuration(duration)}, ${stopped ? 'stopped' : 'completed'}. '
@@ -507,7 +514,17 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
                   Text(time, style: HandsText.runTime),
                 ],
               ),
-              Text('Level ${run.difficultyLevel}', style: HandsText.filterChip),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (run.progressionLevel case final level?)
+                    Text('Level $level', style: HandsText.filterChip),
+                  Text(
+                    'Difficulty ${run.difficultyLevel}',
+                    style: HandsText.runTime,
+                  ),
+                ],
+              ),
               Text(
                 '$popped of ${run.balloonCount}',
                 style: HandsText.cellMuted,
