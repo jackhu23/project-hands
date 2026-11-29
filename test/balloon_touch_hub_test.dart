@@ -25,7 +25,18 @@ Future<void> openHub(WidgetTester tester) async {
   await settle(tester);
 }
 
-Finder level(int n) => find.bySemanticsLabel('Difficulty Level $n');
+Future<void> unlockSecondLevel(HandsDatabase db) async {
+  final session = await db.startBalloonLevel(
+    patientId: await db.launch(),
+    level: 1,
+    balloonCount: 1,
+  );
+  session.presentNextTrial(const Size(1000, 800));
+  session.completeTrial(session.exerciseRun.activeTrial!);
+  await db.saveSession(session);
+}
+
+Finder level(int n) => find.bySemanticsLabel('Level $n');
 
 bool selected(WidgetTester tester, int n) =>
     isSemantics(isSelected: true).matches(tester.getSemantics(level(n)), {});
@@ -69,15 +80,25 @@ bool startEnabled(WidgetTester tester) =>
         .onTap !=
     null;
 
-/// A database whose remembered Difficulty Level arrives only when the test
-/// completes [levels], one Completer per load.
+/// Delay each plan load independently to exercise timeout and retry.
+List<BalloonLevelRow> plan(int highest) => [
+  for (var n = 1; n <= 4; n++)
+    BalloonLevelRow(
+      patientId: 'P-test',
+      level: n,
+      difficultyLevel: n,
+      unlocked: n <= highest,
+      holdMilliseconds: 0,
+    ),
+];
+
 class SlowDatabase extends HandsDatabase {
   SlowDatabase() : super(NativeDatabase.memory());
 
-  final levels = <Completer<int?>>[];
+  final levels = <Completer<List<BalloonLevelRow>>>[];
 
   @override
-  Future<int?> lastDifficultyLevel() {
+  Future<List<BalloonLevelRow>> balloonPlan(String patientId) {
     levels.add(Completer());
     return levels.last.future;
   }
@@ -162,7 +183,7 @@ void main() {
     );
   });
 
-  testWidgets('four Difficulty Levels, each with its Zone diagram', (
+  testWidgets('only unlocked levels have a Zone diagram and can be selected', (
     tester,
   ) async {
     await openHub(tester);
@@ -170,10 +191,27 @@ void main() {
     expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
     for (var n = 1; n <= 4; n++) {
       expect(level(n), findsOneWidget);
-      final diagram = tester.widget<ZoneDiagram>(
-        find.descendant(of: level(n), matching: find.byType(ZoneDiagram)),
+      final diagram = find.descendant(
+        of: level(n),
+        matching: find.byType(ZoneDiagram),
       );
-      expect(diagram.level, n);
+      if (n == 1) {
+        expect(tester.widget<ZoneDiagram>(diagram).level, 1);
+      } else {
+        expect(diagram, findsNothing);
+        expect(tester.getSemantics(level(n)).value, contains('Locked'));
+        expect(
+          tester
+              .widget<InkWell>(
+                find.descendant(of: level(n), matching: find.byType(InkWell)),
+              )
+              .onTap,
+          isNull,
+        );
+        await tester.tap(level(n), warnIfMissed: false);
+        await tester.pump();
+        expect(selected(tester, 1), isTrue);
+      }
       expect(
         tester.getSize(level(n)).height,
         greaterThanOrEqualTo(HandsSizes.levelButtonH),
@@ -184,17 +222,20 @@ void main() {
   testWidgets('choosing a Difficulty Level highlights it with the gradient', (
     tester,
   ) async {
-    await openHub(tester);
-    expect(selected(tester, 1), isTrue);
-    expect(levelGradient(tester, 1), HandsGradients.brandButton);
+    final db = await pumpApp(tester);
+    await unlockSecondLevel(db);
+    await tester.tap(find.text('Balloon Touch'));
+    await settle(tester);
+    expect(selected(tester, 2), isTrue);
+    expect(levelGradient(tester, 2), HandsGradients.brandButton);
 
     // Through the semantics tree, as a screen reader would.
-    tester.semantics.tap(find.semantics.byLabel('Difficulty Level 3'));
+    tester.semantics.tap(find.semantics.byLabel('Level 1'));
     await tester.pump();
 
-    expect(selected(tester, 3), isTrue);
-    expect(levelGradient(tester, 3), HandsGradients.brandButton);
-    for (final n in [1, 2, 4]) {
+    expect(selected(tester, 1), isTrue);
+    expect(levelGradient(tester, 1), HandsGradients.brandButton);
+    for (final n in [2, 3, 4]) {
       expect(selected(tester, n), isFalse, reason: 'Level $n');
       expect(levelGradient(tester, n), isNull, reason: 'Level $n');
     }
@@ -228,7 +269,10 @@ void main() {
   testWidgets('Start begins an Exercise Run at the chosen level and count', (
     tester,
   ) async {
-    await openHub(tester);
+    final db = await pumpApp(tester);
+    await unlockSecondLevel(db);
+    await tester.tap(find.text('Balloon Touch'));
+    await settle(tester);
     await tester.tap(level(2));
     await tester.tap(find.byTooltip('More balloons'));
     await tester.tap(find.byTooltip('More balloons'));
@@ -255,26 +299,23 @@ void main() {
     expect(run.balloonCount, 3);
   });
 
-  testWidgets('the hub remembers the last Difficulty Level after a restart', (
+  testWidgets('the hub selects the highest unlocked level after a restart', (
     tester,
   ) async {
     final db = await pumpApp(tester);
     await tester.tap(find.text('Balloon Touch'));
     await settle(tester);
-    await tester.tap(level(4));
-    await start(tester);
+    await unlockSecondLevel(db);
 
     await tester.pumpWidget(const SizedBox());
     await pumpApp(tester, db);
     await tester.tap(find.text('Balloon Touch'));
     await settle(tester);
 
-    expect(selected(tester, 4), isTrue);
+    expect(selected(tester, 2), isTrue);
   });
 
-  testWidgets('Start waits for the remembered Difficulty Level to load', (
-    tester,
-  ) async {
+  testWidgets('Start waits for the current level plan to load', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -290,13 +331,13 @@ void main() {
 
     await tester.pump(const Duration(seconds: 10));
     expect(find.text("Couldn't load this"), findsOneWidget);
-    db.levels.first.complete(3);
+    db.levels.first.complete(plan(3));
     await tester.pump();
     expect(startEnabled(tester), isFalse, reason: 'a load that ended late');
 
     await tester.tap(find.text('Try again'));
     await tester.pump();
-    db.levels.last.complete(3);
+    db.levels.last.complete(plan(3));
     await tester.pump();
     await tester.pump();
     expect(startEnabled(tester), isTrue);
@@ -316,7 +357,7 @@ void main() {
         home: BalloonTouchHub(database: db, patientId: 'P-test'),
       ),
     );
-    db.levels.single.complete(2);
+    db.levels.single.complete(plan(4));
     await settle(tester);
     await tester.tap(level(3));
     await settle(tester);

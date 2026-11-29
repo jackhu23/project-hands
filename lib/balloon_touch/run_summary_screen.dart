@@ -26,6 +26,7 @@ final _placeholder = (
       sessionId: '',
       exercise: '',
       difficultyLevel: 1,
+      holdMilliseconds: 0,
       balloonCount: 10,
       areaWidth: 16,
       areaHeight: 9,
@@ -101,6 +102,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     value: 1,
   );
   ExerciseRunRow? _run;
+  bool _starting = false;
 
   /// The selected Trial's number.
   int? _selected;
@@ -169,22 +171,46 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     );
   }
 
-  void _goAgain() {
-    final from = widget.from!;
-    final run = from.exerciseRun;
-    // Created once here, not in the route builder, which can run again.
-    final next = Session(
-      patientId: from.patientId,
-      balloonCount: run.balloonCount,
-      difficultyLevel: run.difficultyLevel,
-      onChange: from.onChange,
-    );
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ExerciseScreen(session: next, database: widget.database),
-      ),
-    );
+  Future<void> _goAgain() => _startRun(widget.from!.progressionLevel);
+
+  Future<void> _startRun(int? level) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      final from = widget.from!;
+      final run = from.exerciseRun;
+      final next = level == null
+          ? Session(
+              patientId: from.patientId,
+              balloonCount: run.balloonCount,
+              difficultyLevel: run.difficultyLevel,
+              holdMilliseconds: from.holdMilliseconds,
+              onChange: from.onChange,
+            )
+          : await widget.database.startBalloonLevel(
+              patientId: from.patientId,
+              level: level,
+              balloonCount: run.balloonCount,
+              onChange: from.onChange,
+            );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ExerciseScreen(session: next, database: widget.database),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't start this level. Please try again."),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   void _toggle(int number) =>
@@ -359,7 +385,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
         Flexible(
           child: Semantics(
             label:
-                'Level ${s.run.difficultyLevel}. '
+                '${runSettingLabel(s.run)}. '
                 'Run ${s.completed ? 'complete' : 'stopped'}. '
                 '${spokenDuration(s.duration)} total.',
             excludeSemantics: true,
@@ -387,7 +413,9 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
                         ),
                       ),
                       child: Text(
-                        'LEVEL ${s.run.difficultyLevel}',
+                        s.run.progressionLevel == null
+                            ? 'DIFFICULTY ${s.run.difficultyLevel}'
+                            : 'LEVEL ${s.run.progressionLevel}',
                         style: HandsText.summaryPill.copyWith(
                           color: HandsColors.white,
                         ),
@@ -425,7 +453,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   );
 
   Widget _stats(RunSummary s) {
-    final level = 'Level ${s.run.difficultyLevel} average';
+    final level = 'Difficulty ${s.run.difficultyLevel} average';
     Widget card(String label, String value, String sub) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -786,13 +814,23 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
           '${_plural(t.misses, 'miss', 'misses')} before the pop',
       ].join(' · ');
     } else {
-      title = 'THIS RUN';
+      title = s.run.progressionLevel == null
+          ? 'THIS RUN'
+          : 'LEVEL ${s.run.progressionLevel} · DIFFICULTY ${s.run.difficultyLevel}';
       final f = s.fastest;
-      text = f == null
+      final rule = s.run.holdMilliseconds == 0
+          ? 'Touch and lift.'
+          : 'Hold ${(s.run.holdMilliseconds / 1000).toStringAsFixed(1)} seconds, then lift.';
+      final reward = s.run.unlockedLevel != null
+          ? 'Level ${s.run.unlockedLevel} unlocked! You can try it or play again.'
+          : s.completed && s.run.progressionLevel == 4
+          ? 'All four levels completed! You can keep practicing any level.'
+          : f == null
           ? 'No balloons popped this time.'
           : 'Your fastest balloon was number ${f.number} '
                 '(${formatSeconds(f.reactionTime)})'
                 '${f.zone == 1 ? ', near the centre' : ', in zone ${f.zone}'}.';
+      text = s.run.progressionLevel == null ? reward : '$rule $reward';
     }
     return GestureDetector(
       onTap: () => setState(() => _selected = null),
@@ -819,6 +857,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   Widget _buttons() {
     final radius = BorderRadius.circular(HandsSizes.radiusCard);
+    final nextLevel = widget.from == null ? null : _run?.unlockedLevel;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.summaryButtonGap,
@@ -834,8 +873,16 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
                 gradient: HandsGradients.brandButton,
               ),
               child: InkWell(
-                onTap: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
+                onTap: _starting
+                    ? null
+                    : () {
+                        if (nextLevel != null) {
+                          _startRun(nextLevel);
+                        } else {
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst);
+                        }
+                      },
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   spacing: HandsSizes.controlGap,
@@ -844,7 +891,9 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          "Back to today's plan",
+                          nextLevel == null
+                              ? "Back to today's plan"
+                              : 'Try level $nextLevel',
                           style: HandsText.completeButton,
                         ),
                       ),
@@ -858,7 +907,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
         ),
         if (widget.from != null)
           OutlinedButton(
-            onPressed: _goAgain,
+            onPressed: _starting ? null : _goAgain,
             style: OutlinedButton.styleFrom(
               fixedSize: const Size.fromHeight(HandsSizes.summaryGoAgainH),
               side: const BorderSide(

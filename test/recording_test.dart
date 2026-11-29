@@ -32,11 +32,12 @@ Future<void> startRun(
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  await seedUnlockedBalloonLevels(tester);
   await tapAndSettle(tester, find.text('Balloon Touch'));
   for (var i = 1; i < balloons; i++) {
     await tester.tap(find.byTooltip('More balloons'));
   }
-  await tester.tap(find.bySemanticsLabel('Difficulty Level $level'));
+  await tester.tap(find.bySemanticsLabel('Level $level'));
   await tapAndSettle(tester, find.text('Start'));
 }
 
@@ -350,7 +351,9 @@ void main() {
 
     expect(
       find.bySemanticsLabel(
-        RegExp(r', level 2, 1 of 1 popped, accuracy 50 percent, '),
+        RegExp(
+          r', Level 2 · Difficulty 2, 1 of 1 popped, accuracy 50 percent, ',
+        ),
       ),
       findsOneWidget,
     );

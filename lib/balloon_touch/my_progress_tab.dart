@@ -149,8 +149,8 @@ class _MyProgressTabState extends State<MyProgressTab> {
         child: Row(
           spacing: HandsSizes.controlGap,
           children: [
-            _chip('All levels', null),
-            for (final level in levels) _chip('Level $level', level),
+            _chip('All difficulties', null),
+            for (final level in levels) _chip('Difficulty $level', level),
           ],
         ),
       ),
@@ -232,7 +232,7 @@ class _MyProgressTabState extends State<MyProgressTab> {
               label:
                   'Open run summary, '
                   '${DateFormat('d MMM, HH:mm').format(r.run.startedAt)}, '
-                  'level ${r.run.difficultyLevel}, '
+                  '${runSettingLabel(r.run)}, '
                   '${runAccuracy(r) == null ? 'no accuracy' : formatAccuracy(runAccuracy(r))}',
               button: true,
               excludeSemantics: true,
@@ -270,7 +270,7 @@ class _MyProgressTabState extends State<MyProgressTab> {
                             ),
                             Text(
                               [
-                                'Level ${r.run.difficultyLevel}',
+                                runSettingLabel(r.run),
                                 formatDuration(runDuration(r)),
                                 if (r.run.outcome == RunOutcome.stopped)
                                   'Stopped',
@@ -469,7 +469,7 @@ class _Chart extends StatelessWidget {
   }
 
   Widget _column(AccuracyPoint p, double slot, {required bool latest}) {
-    final label = '${DateFormat('d MMM').format(p.startedAt)} · L${p.level}';
+    final label = '${DateFormat('d MMM').format(p.startedAt)} · D${p.level}';
     final value = formatAccuracy(p.accuracy);
     return Column(
       children: [

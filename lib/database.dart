@@ -19,6 +19,19 @@ class Patients extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Patient-specific reward levels, independently mapped to placement difficulty.
+@DataClassName('BalloonLevelRow')
+class BalloonLevels extends Table {
+  TextColumn get patientId => text().references(Patients, #id)();
+  IntColumn get level => integer()();
+  IntColumn get difficultyLevel => integer()();
+  BoolColumn get unlocked => boolean()();
+  IntColumn get holdMilliseconds => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {patientId, level};
+}
+
 @DataClassName('SessionRow')
 class Sessions extends Table {
   TextColumn get id => text()();
@@ -37,6 +50,11 @@ class ExerciseRuns extends Table {
   TextColumn get exercise => text()();
   IntColumn get difficultyLevel => integer()();
   IntColumn get balloonCount => integer()();
+  IntColumn get progressionLevel => integer().nullable()();
+  IntColumn get holdMilliseconds => integer().withDefault(const Constant(0))();
+
+  /// The reward first granted by this run, retained across repeated saves.
+  IntColumn get unlockedLevel => integer().nullable()();
 
   /// The play area in logical pixels; Trial positions are relative to its
   /// top-left.
@@ -120,6 +138,7 @@ typedef RunRecord = ({
 @DriftDatabase(
   tables: [
     Patients,
+    BalloonLevels,
     Sessions,
     ExerciseRuns,
     Trials,
@@ -135,18 +154,28 @@ class HandsDatabase extends _$HandsDatabase {
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
-      // shortcut: no release has shipped and only synthetic data exists, so
-      // version 1's rows are dropped; write real migrations from the first
-      // release on.
-      for (final table in allTables.toList().reversed) {
-        await m.deleteTable(table.actualTableName);
+      if (from < 2) {
+        // Retain the existing v1 migration for the original synthetic schema.
+        for (final table in allTables.toList().reversed) {
+          await m.deleteTable(table.actualTableName);
+        }
+        await m.createAll();
+      } else if (from < 3) {
+        await m.createTable(balloonLevels);
+        await m.addColumn(exerciseRuns, exerciseRuns.progressionLevel);
+        await m.addColumn(exerciseRuns, exerciseRuns.unlockedLevel);
       }
-      await m.createAll();
+      if (from == 3) {
+        await m.addColumn(balloonLevels, balloonLevels.holdMilliseconds);
+      }
+      if (from >= 2 && from < 4) {
+        await m.addColumn(exerciseRuns, exerciseRuns.holdMilliseconds);
+      }
     },
   );
 
@@ -236,12 +265,37 @@ class HandsDatabase extends _$HandsDatabase {
         endedAt: session.endedAt,
       ),
     );
+    final previous = await (select(
+      exerciseRuns,
+    )..where((r) => r.id.equals(run.id))).getSingleOrNull();
+    int? unlockedLevel = previous?.unlockedLevel;
+    if (session.status == SessionStatus.completed &&
+        previous?.outcome != RunOutcome.completed &&
+        session.progressionLevel != null) {
+      final plan = await _ensureBalloonPlan(session.patientId);
+      final level = session.progressionLevel!;
+      if (level >= 1 &&
+          level < 4 &&
+          plan[level - 1].unlocked &&
+          !plan[level].unlocked) {
+        await (update(balloonLevels)..where(
+              (l) =>
+                  l.patientId.equals(session.patientId) &
+                  l.level.equals(level + 1),
+            ))
+            .write(const BalloonLevelsCompanion(unlocked: Value(true)));
+        unlockedLevel = level + 1;
+      }
+    }
     await into(exerciseRuns).insertOnConflictUpdate(
       ExerciseRunRow(
         id: run.id,
         sessionId: session.id,
         exercise: 'Balloon Touch',
         difficultyLevel: run.difficultyLevel,
+        progressionLevel: session.progressionLevel,
+        holdMilliseconds: session.holdMilliseconds,
+        unlockedLevel: unlockedLevel,
         balloonCount: run.balloonCount,
         areaWidth: run.area.width,
         areaHeight: run.area.height,
@@ -304,6 +358,105 @@ class HandsDatabase extends _$HandsDatabase {
             ),
       ]);
     });
+  });
+
+  Future<List<BalloonLevelRow>> _ensureBalloonPlan(String patientId) async {
+    await into(patients).insert(
+      PatientRow(id: patientId, createdAt: DateTime.now()),
+      mode: InsertMode.insertOrIgnore,
+    );
+    await batch((b) {
+      b.insertAll(balloonLevels, [
+        for (var n = 1; n <= 4; n++)
+          BalloonLevelRow(
+            patientId: patientId,
+            level: n,
+            difficultyLevel: n,
+            unlocked: n == 1,
+            holdMilliseconds: 0,
+          ),
+      ], mode: InsertMode.insertOrIgnore);
+    });
+    return (select(balloonLevels)
+          ..where((l) => l.patientId.equals(patientId))
+          ..orderBy([(l) => OrderingTerm.asc(l.level)]))
+        .get();
+  }
+
+  Future<List<BalloonLevelRow>> balloonPlan(String patientId) =>
+      transaction(() => _ensureBalloonPlan(patientId));
+
+  Future<void> setBalloonDifficulties(
+    String patientId,
+    List<int> difficulties,
+  ) async {
+    final values = List<int>.of(difficulties);
+    if (values.length != 4 || values.any((d) => d < 1 || d > 4)) {
+      throw ArgumentError('Choose a difficulty from 1 to 4 for each level.');
+    }
+    await transaction(() async {
+      await _ensureBalloonPlan(patientId);
+      for (var i = 0; i < values.length; i++) {
+        await (update(balloonLevels)..where(
+              (l) => l.patientId.equals(patientId) & l.level.equals(i + 1),
+            ))
+            .write(BalloonLevelsCompanion(difficultyLevel: Value(values[i])));
+      }
+    });
+  }
+
+  Future<void> setBalloonLevelSettings(
+    String patientId,
+    List<int> difficulties,
+    List<int> holdMilliseconds,
+  ) async {
+    if (difficulties.length != 4 ||
+        holdMilliseconds.length != 4 ||
+        difficulties.any((d) => d < 1 || d > 4) ||
+        holdMilliseconds.any(
+          (ms) => ![0, 500, 1000, 1500, 2000].contains(ms),
+        )) {
+      throw ArgumentError('Invalid level settings.');
+    }
+    await transaction(() async {
+      await _ensureBalloonPlan(patientId);
+      for (var i = 0; i < 4; i++) {
+        await (update(balloonLevels)..where(
+              (l) => l.patientId.equals(patientId) & l.level.equals(i + 1),
+            ))
+            .write(
+              BalloonLevelsCompanion(
+                difficultyLevel: Value(difficulties[i]),
+                holdMilliseconds: Value(holdMilliseconds[i]),
+              ),
+            );
+      }
+    });
+  }
+
+  /// Resolve current OT settings and enforce the lock before creating a run.
+  Future<Session> startBalloonLevel({
+    required String patientId,
+    required int level,
+    required int balloonCount,
+    void Function(Session)? onChange,
+  }) => transaction(() async {
+    if (level < 1 || level > 4 || balloonCount < 1 || balloonCount > 30) {
+      throw ArgumentError('Invalid level or balloon count.');
+    }
+    final plan = await _ensureBalloonPlan(patientId);
+    final chosen = plan[level - 1];
+    if (!chosen.unlocked) {
+      throw StateError('Complete the previous level first.');
+    }
+    return Session(
+      patientId: patientId,
+      balloonCount: balloonCount,
+      difficultyLevel: chosen.difficultyLevel,
+      progressionLevel: level,
+      holdMilliseconds: chosen.holdMilliseconds,
+      onChange: onChange,
+    );
   });
 
   /// The Difficulty Level of the newest Exercise Run, if any.

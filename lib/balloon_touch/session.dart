@@ -112,6 +112,7 @@ class Action {
   final Trial trial;
   final DateTime touchdownAt;
   final bool overlapping, startedOnBody;
+  bool leftBody = false;
   final samples = <TouchSample>[];
   late final DateTime liftOffAt;
   late final ActionOutcome outcome;
@@ -195,6 +196,8 @@ class Session {
     required this.patientId,
     required int balloonCount,
     int difficultyLevel = minDifficultyLevel,
+    this.progressionLevel,
+    this.holdMilliseconds = 0,
     Random? random,
     this.onChange,
   }) : exerciseRun = ExerciseRun(balloonCount, difficultyLevel),
@@ -202,6 +205,12 @@ class Session {
 
   final id = randomId();
   final String patientId;
+
+  /// Reward level selected at the start; null for legacy/free practice runs.
+  final int? progressionLevel;
+
+  /// Zero uses the original touch rule; positive values require hold then lift.
+  final int holdMilliseconds;
   final startedAt = DateTime.now();
   final ExerciseRun exerciseRun;
   final Random _random;
@@ -236,8 +245,12 @@ class Session {
     ).._add(input);
   }
 
-  void touchMove(int pointer, TouchInput input) =>
-      _touches[pointer]?._add(input);
+  void touchMove(int pointer, TouchInput input, {bool onBody = true}) {
+    final action = _touches[pointer];
+    if (action == null) return;
+    action._add(input);
+    if (!onBody) action.leftBody = true;
+  }
 
   /// Ends an Action: a Pop if it started and ends on the body and isn't an
   /// Overlapping Touch, which completes its Trial; otherwise a Miss. Returns
@@ -255,7 +268,14 @@ class Session {
       action.samples.last.time,
       action.overlapping
           ? ActionOutcome.overlappingTouch
-          : action.startedOnBody && onBody
+          : action.startedOnBody &&
+                onBody &&
+                !action.leftBody &&
+                (holdMilliseconds == 0 ||
+                    action.samples.last.time
+                            .difference(action.touchdownAt)
+                            .inMilliseconds >=
+                        holdMilliseconds)
           ? ActionOutcome.pop
           : ActionOutcome.miss,
     );

@@ -24,6 +24,7 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
 
 Future<void> openHub(WidgetTester tester, [HandsDatabase? db]) async {
   await pumpApp(tester, db);
+  await seedUnlockedBalloonLevels(tester);
   await tapAndSettle(tester, find.text('Balloon Touch'));
 }
 
@@ -35,7 +36,7 @@ Future<void> oneRun(
   bool miss = false,
   bool stop = false,
 }) async {
-  await tapAndSettle(tester, find.bySemanticsLabel('Difficulty Level $level'));
+  await tapAndSettle(tester, find.bySemanticsLabel('Level $level'));
   await tapAndSettle(tester, find.text('Start'));
   if (stop) {
     await tester.binding.handlePopRoute();
@@ -94,8 +95,8 @@ void main() {
 
     expect(find.text('No runs yet'), findsWidgets);
     expect(find.text('No note from your therapist yet'), findsOneWidget);
-    expect(find.text('All levels'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Level \d$')), findsNothing);
+    expect(find.text('All difficulties'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Difficulty \d$')), findsNothing);
     expect(stat('Runs completed 0'), findsOneWidget);
     expect(stat('Accuracy –'), findsOneWidget);
   });
@@ -107,19 +108,24 @@ void main() {
     await oneRun(tester, level: 3, stop: true);
     await openProgress(tester);
 
-    for (final chip in ['All levels', 'Level 1', 'Level 2', 'Level 3']) {
+    for (final chip in [
+      'All difficulties',
+      'Difficulty 1',
+      'Difficulty 2',
+      'Difficulty 3',
+    ]) {
       expect(find.text(chip), findsOneWidget);
     }
-    expect(find.text('Level 4'), findsNothing);
+    expect(find.text('Difficulty 4'), findsNothing);
     expect(stat('Accuracy 67%'), findsOneWidget);
     expect(stat('Runs completed 2'), findsOneWidget);
     expect(stat(RegExp(r'^Reaction Time \d+\.\d\d s$')), findsOneWidget);
 
-    await tapAndSettle(tester, find.text('Level 2'));
+    await tapAndSettle(tester, find.text('Difficulty 2'));
     expect(stat('Accuracy 50%'), findsOneWidget);
     expect(stat('Runs completed 1'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'· L\d$')), findsOneWidget);
-    expect(find.text('$today · L2'), findsOneWidget, reason: 'the chart');
+    expect(find.textContaining(RegExp(r'· D\d$')), findsOneWidget);
+    expect(find.text('$today · D2'), findsOneWidget, reason: 'the chart');
     expect(
       find.textContaining(RegExp(r'^Level \d · ')),
       findsOneWidget,
@@ -127,7 +133,7 @@ void main() {
     );
     expect(find.textContaining(RegExp(r'^Level 2 · ')), findsOneWidget);
 
-    await tapAndSettle(tester, find.text('Level 3'));
+    await tapAndSettle(tester, find.text('Difficulty 3'));
     expect(stat('Accuracy –'), findsOneWidget);
     expect(stat('Runs completed 0'), findsOneWidget);
   });
@@ -141,17 +147,17 @@ void main() {
     await oneRun(tester, level: 1);
     await openProgress(tester);
 
-    expect(find.text('$today · L2'), findsOneWidget);
-    expect(find.text('$today · L1'), findsOneWidget);
-    expect(find.text('$today · L3'), findsNothing, reason: 'stopped');
-    expect(find.bySemanticsLabel('$today · L2, 50%'), findsOneWidget);
+    expect(find.text('$today · D2'), findsOneWidget);
+    expect(find.text('$today · D1'), findsOneWidget);
+    expect(find.text('$today · D3'), findsNothing, reason: 'stopped');
+    expect(find.bySemanticsLabel('$today · D2, 50%'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('$today · L1, 100%, latest run'),
+      find.bySemanticsLabel('$today · D1, 100%, latest run'),
       findsOneWidget,
     );
     expect(
-      tester.getCenter(find.text('$today · L2')).dx,
-      lessThan(tester.getCenter(find.text('$today · L1')).dx),
+      tester.getCenter(find.text('$today · D2')).dx,
+      lessThan(tester.getCenter(find.text('$today · D1')).dx),
     );
   });
 
@@ -168,7 +174,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       await openProgress(tester);
 
-      final labels = find.text('$today · L1');
+      final labels = find.text('$today · D1');
       final chart = tester.getRect(
         find
             .ancestor(of: labels.first, matching: find.byType(Scrollable))
@@ -211,7 +217,7 @@ void main() {
 
     Finder recent(int level, [String end = '']) => find.textContaining(
       RegExp(
-        '^Level $level · '
+        '^Level $level · Difficulty $level · '
         r'\d+:\d\d'
         '$end'
         r'$',

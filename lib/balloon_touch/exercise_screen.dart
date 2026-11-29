@@ -53,6 +53,8 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   final _markers = <(int, Offset)>[];
   var _markerIds = 0;
   Timer? _announce;
+  Timer? _holdCueTimer;
+  String? _holdCue;
 
   /// Holds the summary back for the last Pop's burst.
   Timer? _toSummary;
@@ -81,6 +83,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   @override
   void dispose() {
     _announce?.cancel();
+    _holdCueTimer?.cancel();
     _toSummary?.cancel();
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -94,6 +97,8 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   // Like the demo, pausing drops the balloon and any touch on it. The burst
   // and markers go too, so the next balloon never waits on a burst not shown.
   void _pause() => setState(() {
+    _holdCueTimer?.cancel();
+    _holdCue = null;
     _session.pause();
     _burst = null;
     _markers.clear();
@@ -153,22 +158,42 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   // The Session labels each Action and applies the popping rule.
   void _down(PointerDownEvent event) {
     if (event.buttons & kPrimaryButton == 0) return;
-    setState(
-      () => _session.touchDown(
-        event.pointer,
-        _input(event),
-        onBody: _onBody(event.position),
-      ),
-    );
+    final onBody = _onBody(event.position);
+    setState(() {
+      _session.touchDown(event.pointer, _input(event), onBody: onBody);
+      if (_session.holdMilliseconds > 0 && onBody && _session.pressingBalloon) {
+        _holdCueTimer?.cancel();
+        _holdCue = 'Hold';
+        _holdCueTimer = Timer(
+          Duration(milliseconds: _session.holdMilliseconds),
+          () {
+            if (mounted &&
+                _session.status == SessionStatus.running &&
+                _session.pressingBalloon &&
+                _holdCue == 'Hold') {
+              setState(() => _holdCue = 'Lift your finger');
+            }
+          },
+        );
+      }
+    });
   }
 
-  void _move(PointerMoveEvent event) =>
-      _session.touchMove(event.pointer, _input(event));
+  void _move(PointerMoveEvent event) {
+    final onBody = _onBody(event.position);
+    _session.touchMove(event.pointer, _input(event), onBody: onBody);
+    if (!onBody && _holdCue != null) {
+      _holdCueTimer?.cancel();
+      setState(() => _holdCue = 'Touch the balloon again');
+    }
+  }
 
   void _up(PointerUpEvent event) {
     if (_session.status != SessionStatus.running) return;
     final trial = _session.exerciseRun.activeTrial;
+    _holdCueTimer?.cancel();
     setState(() {
+      if (_session.holdMilliseconds > 0) _holdCue = null;
       switch (_session.touchUp(
         event.pointer,
         _input(event),
@@ -250,8 +275,13 @@ class _ExerciseScreenState extends State<ExerciseScreen>
                     onPointerDown: _down,
                     onPointerMove: _move,
                     onPointerUp: _up,
-                    onPointerCancel: (event) =>
-                        setState(() => _session.touchCancel(event.pointer)),
+                    onPointerCancel: (event) {
+                      _holdCueTimer?.cancel();
+                      setState(() {
+                        _holdCue = null;
+                        _session.touchCancel(event.pointer);
+                      });
+                    },
                     behavior: HitTestBehavior.translucent,
                     child: LayoutBuilder(
                       builder: (context, constraints) =>
@@ -284,6 +314,15 @@ class _ExerciseScreenState extends State<ExerciseScreen>
     return Stack(
       children: [
         const SizedBox.expand(),
+        if (_session.holdMilliseconds > 0 && trial != null && _holdCue != null)
+          Positioned(
+            top: 18,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Text(_holdCue!, style: HandsText.sectionTitle),
+            ),
+          ),
         if (trial != null)
           at(
             trial.center,
