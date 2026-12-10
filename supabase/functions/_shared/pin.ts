@@ -7,9 +7,14 @@ export function isTrivialPin(pin: string): boolean {
   return new Set(d).size < 4 || run || pin.slice(0, 3) === pin.slice(3);
 }
 
-const randomDigit = () => crypto.getRandomValues(new Uint8Array(1))[0] % 10;
+// Bytes of 250 and over are redrawn, so every digit is equally likely.
+function randomDigit(): number {
+  for (;;) {
+    const b = crypto.getRandomValues(new Uint8Array(1))[0];
+    if (b < 250) return b % 10;
+  }
+}
 
-// shortcut: `% 10` over a byte is slightly biased; fine for a short-lived setup PIN.
 export function generatePin(digit: () => number = randomDigit): string {
   for (;;) {
     const pin = Array.from({ length: 6 }, digit).join("");

@@ -1,14 +1,15 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Backend } from "./handlers.ts";
 
 // The service role key comes from the function's environment, never from the repo.
 // Supabase sets both variables for deployed functions.
-export function supabaseBackend(): Backend {
-  const db = createClient(
+export function supabaseBackend(
+  db: SupabaseClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  ),
+): Backend {
   // deno-lint-ignore no-explicit-any
   const ok = (r: { data: any; error: { message: string } | null }) => {
     if (r.error) throw new Error(r.error.message);
@@ -41,7 +42,8 @@ export function supabaseBackend(): Backend {
     async saveDetails(patientId, authUserId, pin, profile) {
       ok(await db.from("patients").update({ auth_user_id: authUserId }).eq("id", patientId));
       ok(await db.from("setup_pins").insert({ patient_id: patientId, pin }));
-      ok(await db.from("patient_profiles").insert({ patient_id: patientId, ...profile }));
+      // patient_id last, so nothing in the profile can override it.
+      ok(await db.from("patient_profiles").insert({ ...profile, patient_id: patientId }));
     },
     async savePlan(patientId, plan) {
       ok(
@@ -53,10 +55,14 @@ export function supabaseBackend(): Backend {
       );
     },
     async deletePatient(patientId, authUserId) {
-      await db.from("patient_profiles").delete().eq("patient_id", patientId);
-      await db.from("setup_pins").delete().eq("patient_id", patientId);
-      await db.from("patients").delete().eq("id", patientId);
-      if (authUserId) await db.auth.admin.deleteUser(authUserId);
+      // Any failure stops here, keeping the Auth user so the Patient can still be repaired.
+      ok(await db.from("patient_profiles").delete().eq("patient_id", patientId));
+      ok(await db.from("setup_pins").delete().eq("patient_id", patientId));
+      ok(await db.from("patients").delete().eq("id", patientId));
+      if (authUserId) {
+        const { error } = await db.auth.admin.deleteUser(authUserId);
+        if (error) throw error;
+      }
     },
     // shortcut: password and table update are two calls; a failure between them is
     // reported as an error and the OT resets again.

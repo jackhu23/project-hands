@@ -59,6 +59,23 @@ async function readRequest(
 
 const isText = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
+const isDate = (v: unknown) =>
+  typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
+  new Date(v).toISOString().startsWith(v);
+
+const isInt = (v: unknown, min: number, max: number) =>
+  Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+
+// Mirrors the plan_items checks, so a bad Plan is refused before anything is made.
+function validPlan(plan: Body): boolean {
+  return Array.isArray(plan.weekdays) && plan.weekdays.every((d: unknown) => isInt(d, 1, 7)) &&
+    Array.isArray(plan.items) &&
+    plan.items.every((i: Body) =>
+      isText(i?.exercise) && isInt(i.difficulty_level, 1, 4) && isInt(i.trials, 1, 1e6) &&
+      isInt(i.runs, 1, 1e6)
+    );
+}
+
 export async function createPatient(
   req: Request,
   backend: Backend,
@@ -66,12 +83,20 @@ export async function createPatient(
 ): Promise<Response> {
   const r = await readRequest(req, backend);
   if (r.early) return r.early;
-  const p = r.body?.profile;
+  const raw = r.body?.profile;
   const plan = r.body?.plan;
   if (
-    !p || !["full_name", "first_name", "birthday", "start_date"].every((k) => isText(p[k])) ||
-    (plan && (!Array.isArray(plan.weekdays) || !Array.isArray(plan.items)))
-  ) return reply(400, { error: "A profile with names, birthday and start date is required" });
+    !raw || !["full_name", "first_name", "birthday", "start_date"].every((k) => isText(raw[k])) ||
+    !isDate(raw.birthday) || !isDate(raw.start_date) || (plan && !validPlan(plan))
+  ) return reply(400, { error: "A valid profile and Plan are required" });
+  // Only these fields: the caller must not pick the Patient or someone else's photo.
+  const p: Profile = {
+    full_name: raw.full_name,
+    first_name: raw.first_name,
+    birthday: raw.birthday,
+    start_date: raw.start_date,
+    ...(isText(raw.photo_path) ? { photo_path: raw.photo_path } : {}),
+  };
 
   const pin = newPin();
   let patientId: string | undefined;
