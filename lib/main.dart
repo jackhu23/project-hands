@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'cloud/cloud_backend.dart';
+import 'cloud/fake_cloud_backend.dart';
 import 'database.dart';
 import 'home_screen.dart';
+import 'models.dart';
+import 'pairing/pairing_screen.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -10,14 +14,65 @@ Future<void> main() async {
   // The run hides the system bars and restores this mode when it ends.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final database = HandsDatabase.onDevice();
-  final patientId = await database.launch();
-  runApp(HandsApp(database: database, patientId: patientId));
+  // shortcut: the Supabase backend (#77) isn't built, so the tablet runs on
+  // an in-memory fake with one synthetic Patient (P-001, PIN 482913).
+  final backend =
+      FakeCloudBackend(
+          ot: const OtDetails(
+            fullName: 'Dana Whitfield',
+            credentials: 'OTR/L',
+            phone: '(217) 555-0142',
+            email: 'dana.whitfield@example.com',
+            clinic: 'Demo Hand Therapy Clinic, Urbana',
+          ),
+          otPassword: 'demo-password',
+        )
+        ..patientsById['P-001'] = FakePatient(
+          PatientProfile(
+            patientId: 'P-001',
+            fullName: 'Evelyn Hart',
+            birthday: DateTime(1952, 3, 14),
+            startDate: DateTime(2026, 10, 2),
+          ),
+          setupPin: '482913',
+        );
+  // The fake forgets its session on restart, so keep a paired tablet paired.
+  backend.pairedPatientId = (await database.launch());
+  runApp(await HandsApp.launch(database, backend));
 }
 
 class HandsApp extends StatelessWidget {
-  const HandsApp({super.key, required this.database, required this.patientId});
+  const HandsApp({
+    super.key,
+    required this.database,
+    required this.backend,
+    required this.patientId,
+    this.unpairedByOt = false,
+  });
+
+  /// Launches as the tablet stands: on Home when this tablet has a paired
+  /// Patient and a session, otherwise on Pairing.
+  static Future<HandsApp> launch(
+    HandsDatabase database,
+    CloudBackend backend,
+  ) async {
+    final local = await database.launch();
+    final session = await backend.pairedPatient();
+    final paired = local != null && local == session;
+    return HandsApp(
+      database: database,
+      backend: backend,
+      patientId: paired ? local : null,
+      // Patient data is still here but the session is gone: the OT ended it.
+      unpairedByOt: local != null && !paired,
+    );
+  }
 
   final HandsDatabase database;
+  final CloudBackend backend;
+
+  /// Whether the OT ended the session, so Pairing says so.
+  final bool unpairedByOt;
 
   /// The paired Patient's ID, or null before Pairing.
   final String? patientId;
@@ -28,15 +83,11 @@ class HandsApp extends StatelessWidget {
     return MaterialApp(
       title: 'Project HANDS',
       theme: handsTheme,
-      // shortcut: a placeholder until the Pairing screen (#66) replaces it.
       home: id == null
-          ? Scaffold(
-              body: Center(
-                child: Text(
-                  "This tablet isn't set up yet",
-                  style: HandsText.sectionTitle,
-                ),
-              ),
+          ? PairingScreen(
+              database: database,
+              backend: backend,
+              unpairedByOt: unpairedByOt,
             )
           : HomeScreen(database: database, patientId: id),
     );
