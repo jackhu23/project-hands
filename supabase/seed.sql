@@ -3,8 +3,8 @@
 -- the demo to the same data, anchored to the current day in America/Chicago
 -- (Urbana), so the Streaks are Evelyn 12, Rosa 4, Marcus 0 whenever it runs.
 -- (For tests, `set demo.today = '2026-12-08'` pins the day.) Run it after the
--- migrations: `psql -v ON_ERROR_STOP=1 -f supabase/seed.sql`; `supabase db reset`
--- runs it too. Every statement that must be atomic is one statement, so a plain
+-- migrations: `psql -v ON_ERROR_STOP=1 -f supabase/seed.sql` (the #56 runbook
+-- covers the hosted project). Every statement that must be atomic is one statement, so a plain
 -- run is safe without --single-transaction.
 --
 -- The hosted project must hold demo data only: this file and its passwords are
@@ -21,7 +21,8 @@ language sql as $$
                   (now() at time zone 'America/Chicago')::date);
 $$;
 
--- Removes the three demo Patients and everything under them. Refuses if one of
+-- Removes P-001..P-003 and everything under them (a Patient the demo OT made
+-- later is left alone). Refuses if one of
 -- those IDs belongs to another OT (Create Patient may have used P-001 first).
 -- Saved Plan versions refuse deletes, so those two triggers are off for the
 -- deletes; it is a single statement, so a failure rolls the triggers back on.
@@ -41,7 +42,8 @@ begin
   alter table public.plan_versions disable trigger plan_versions_never_change;
 
   create temporary table demo_patients on commit drop as
-  select id from public.patients where ot_id = demo_ot;
+  select id from public.patients
+  where ot_id = demo_ot and id in ('P-001', 'P-002', 'P-003');
 
   delete from public.touch_samples where action_id in (
     select a.id from public.actions a
@@ -258,7 +260,11 @@ create temporary table demo_runs (
 
 -- Evelyn's 11 runs (03-data-and-api.md section 8): days back from today, local time.
 insert into demo_runs
-select 'P-001', (pg_temp.demo_today() - back + at) at time zone 'America/Chicago',
+-- Never later than 5 minutes ago, so a run is not dated in the future when the
+-- seed runs before the day's 9:12 AM.
+select 'P-001',
+  least((pg_temp.demo_today() - back + at) at time zone 'America/Chicago',
+        now() - interval '5 minutes'),
   level, n, pops, misses, overlapping, outcome, seconds
 from (values
   (0, time '09:12', 2, 20, 20, 3, 1, 'completed', 64),

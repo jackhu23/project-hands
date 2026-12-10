@@ -199,16 +199,26 @@ begin
     where s.patient_id = 'P-001'
       and (r.started_at at time zone 'America/Chicago')::date >= today - 3
   ) = '(176,67,3)', 'pops, misses and overlapping touches';
-  -- Today 9:12 AM, Level 2: 20 Trials, 1:04.
+  -- Today's first run (9:12 AM, or earlier if that is still ahead), Level 2:
+  -- 20 Trials, 1:04. Nothing is dated in the future.
   assert (
     select (r.difficulty_level, r.balloon_count, r.ended_at - r.started_at)::text
-    from public.exercise_runs r
-    where r.started_at = (today + time '09:12') at time zone 'America/Chicago'
+    from public.exercise_runs r join public.sessions s on s.id = r.session_id
+    where s.patient_id = 'P-001' and r.ended_at - r.started_at = interval '64 seconds'
+      and (r.started_at at time zone 'America/Chicago')::date = today
   ) = '(2,20,00:01:04)', 'today run';
   assert (select count(*) from public.trials t
           join public.exercise_runs r on r.id = t.exercise_run_id
-          where r.started_at = (today + time '09:12') at time zone 'America/Chicago'
+          where r.ended_at - r.started_at = interval '64 seconds'
+            and r.id like 'demo-P-001-%'
+            and (r.started_at at time zone 'America/Chicago')::date = today
             and t.status = 'completed') = 20, 'today run trials';
+  assert (select max(ended_at) from public.exercise_runs
+          where id like 'demo-%') <= now(), 'a run ends in the future';
+  assert (select max(lift_off_at) from public.actions
+          where id like 'demo-%') <= now(), 'an Action ends in the future';
+  assert (select max(ended_at) from public.sessions
+          where id like 'demo-%') <= now(), 'a Session ends in the future';
 
   -- A Trial's Actions fit inside it: its Pop lifts off when it completes, every
   -- Action starts after the Trial is presented, and a first touch takes over 0.3 s.
@@ -271,7 +281,7 @@ $$;
 \i supabase/seed.sql
 select pg_temp.check_demo((now() at time zone 'America/Chicago')::date);
 
--- With "today" on each weekday, including Rosa's Plan days and the original Tue Dec 8.
+-- With "today" on each weekday, past days (so the run is never ahead of the clock), including Rosa's Plan days and the original Tue Dec 8.
 select set_config('demo.today', '2026-12-07', true);
 \i supabase/seed.sql
 \i supabase/seed.sql
@@ -286,13 +296,20 @@ select set_config('demo.today', '2026-12-09', true);
 \i supabase/seed.sql
 select pg_temp.check_demo('2026-12-09');
 
-select set_config('demo.today', '2026-12-11', true);
+select set_config('demo.today', '2026-12-04', true);
 \i supabase/seed.sql
-select pg_temp.check_demo('2026-12-11');
+select pg_temp.check_demo('2026-12-04');
 
-select set_config('demo.today', '2026-12-13', true);
+select set_config('demo.today', '2026-12-06', true);
 \i supabase/seed.sql
-select pg_temp.check_demo('2026-12-13');
+select pg_temp.check_demo('2026-12-06');
+
+-- A Patient the demo OT made later (P-004 or more) survives a reseed.
+insert into public.patients (id, ot_id)
+values ('P-060', '00000000-0000-4000-8000-0000000000d1');
+\i supabase/seed.sql
+select 1 / (count(*))::int from public.patients where id = 'P-060';
+delete from public.patients where id = 'P-060';
 
 -- The reset refuses to touch a demo Patient ID that belongs to another OT.
 update public.patients set ot_id = '00000000-0000-4000-8000-00000000f0d1'
