@@ -9,7 +9,9 @@
 revoke all on all tables in schema public from anon, authenticated;
 -- And for tables later migrations add, which Supabase would otherwise open up.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
-alter default privileges in schema public revoke execute on functions from public, anon;
+-- PUBLIC's EXECUTE is a database-wide default, so it can't be revoked per schema.
+alter default privileges revoke execute on functions from public;
+alter default privileges in schema public revoke execute on functions from anon;
 
 -- Helpers that read the ownership tables as their owner, so a policy on one
 -- table can look at another without the two policies recursing.
