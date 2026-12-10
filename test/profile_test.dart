@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
@@ -19,9 +20,13 @@ class FakePhotos implements PhotoSource {
   bool cameraOff = false;
   bool broken = false;
 
+  /// When set, the camera waits for the test to finish it.
+  Completer<Uint8List?>? gate;
+
   @override
   Future<Uint8List?> takePhoto() async {
     if (cameraOff) throw const CameraDenied();
+    if (gate != null) return gate!.future;
     if (broken) throw const FormatException('Not an image');
     return taken;
   }
@@ -155,7 +160,7 @@ void main() {
         final db = await pumpProfile(tester, photos);
         // What any other screen, such as the Home chip, listens to.
         final chip = <Uint8List?>[];
-        final sub = db.watchProfile().listen((p) => chip.add(p.photo));
+        final sub = db.watchProfile().listen((p) => chip.add(p?.photo));
         addTearDown(sub.cancel);
 
         await tester.tap(find.text('Change photo'));
@@ -221,6 +226,25 @@ void main() {
         findsOneWidget,
       );
       expect(photoOf([1, 2, 3]), findsOneWidget);
+    });
+
+    profileTest('ignores a second tap while a photo is being taken', (
+      tester,
+    ) async {
+      final photos = FakePhotos()..gate = Completer();
+      await pumpProfile(tester, photos);
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Change your photo'), findsNothing);
+
+      photos.gate!.complete(Uint8List.fromList([9, 9]));
+      await tester.pumpAndSettle();
+      expect(photoOf([9, 9]), findsOneWidget);
     });
 
     profileTest('says so when the photo cannot be read', (tester) async {

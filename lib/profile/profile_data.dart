@@ -32,17 +32,20 @@ List<({DateTime date, DayMark mark})> weekStrip(
 
 extension PatientProfileData on HandsDatabase {
   /// The paired Patient's profile, again whenever it changes, so a new photo
-  /// reaches every screen showing it without a restart.
-  Stream<PatientProfile> watchProfile() =>
-      select(patientProfiles).watchSingle().map(
-        (p) => PatientProfile(
-          patientId: p.patientId,
-          fullName: p.fullName,
-          birthday: p.birthday,
-          startDate: p.startDate,
-          photo: p.photo,
-          photoChangedAt: p.photoChangedAt,
-        ),
+  /// reaches every screen showing it without a restart. Null once the tablet
+  /// is un-paired.
+  Stream<PatientProfile?> watchProfile() =>
+      select(patientProfiles).watchSingleOrNull().map(
+        (p) => p == null
+            ? null
+            : PatientProfile(
+                patientId: p.patientId,
+                fullName: p.fullName,
+                birthday: p.birthday,
+                startDate: p.startDate,
+                photo: p.photo,
+                photoChangedAt: p.photoChangedAt,
+              ),
       );
 
   /// Saves [photo] as the Patient's photo on this tablet. Uploading it is [E3].

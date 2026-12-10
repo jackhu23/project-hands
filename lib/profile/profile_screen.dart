@@ -97,7 +97,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (e, stack) {
+      debugPrint('Changing the profile photo failed: $e\n$stack');
       // Anything else (an unreadable image, a gallery error) must not vanish.
       messenger.showSnackBar(
         const SnackBar(

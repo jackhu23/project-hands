@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
+import 'package:hands/models.dart';
 import 'package:hands/profile/photo_source.dart';
 import 'package:hands/profile/profile_data.dart';
 import 'package:image/image.dart' as img;
@@ -46,13 +47,28 @@ void main() {
     });
   });
 
+  test('the profile stream gives null once the tablet is un-paired', () async {
+    final db = HandsDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await pairTablet(db);
+    final seen = <PatientProfile?>[];
+    final sub = db.watchProfile().listen(seen.add);
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+
+    await db.delete(db.patientProfiles).go();
+    await pumpEventQueue();
+
+    expect(seen.last, isNull);
+  });
+
   group('the saved photo', () {
     test('replaces the cached one and reaches a watcher at once', () async {
       final db = HandsDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await pairTablet(db);
       final seen = <Uint8List?>[];
-      final sub = db.watchProfile().listen((p) => seen.add(p.photo));
+      final sub = db.watchProfile().listen((p) => seen.add(p?.photo));
       addTearDown(sub.cancel);
       await pumpEventQueue();
 
