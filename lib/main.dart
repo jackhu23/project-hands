@@ -15,7 +15,7 @@ Future<void> main() async {
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final database = HandsDatabase.onDevice();
   // shortcut: the Supabase backend (#77) isn't built, so the tablet runs on
-  // an in-memory fake with one synthetic Patient (P-001, PIN 482913).
+  // an in-memory fake with one synthetic Patient (P-001, PIN 111111).
   final backend =
       FakeCloudBackend(
           ot: const OtDetails(
@@ -34,7 +34,7 @@ Future<void> main() async {
             birthday: DateTime(1952, 3, 14),
             startDate: DateTime(2026, 10, 2),
           ),
-          setupPin: '482913',
+          setupPin: '111111',
         );
   // The fake forgets its session on restart, so keep a paired tablet paired.
   backend.pairedPatientId = (await database.launch());
