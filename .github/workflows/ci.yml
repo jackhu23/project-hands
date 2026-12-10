@@ -45,6 +45,11 @@ jobs:
       PGDATABASE: postgres
     steps:
       - uses: actions/checkout@v5
+      # shortcut: the hosted project's Storage service creates storage.buckets, which this
+      # image lacks; a stub of the columns we use stands in until CI runs the full stack.
+      - run: >-
+          psql -v ON_ERROR_STOP=1 -c "create schema if not exists storage;
+          create table storage.buckets (id text primary key, name text not null, public boolean default false);"
       # In file name order, each in one transaction, as Supabase applies them.
       - run: for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 --single-transaction -f "$f"; done
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/schema_test.sql
