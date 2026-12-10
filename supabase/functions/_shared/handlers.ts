@@ -11,6 +11,8 @@ export interface Backend {
   /** Links the Auth user, stores the PIN and profile. */
   saveDetails(patientId: string, authUserId: string, pin: string, profile: Profile): Promise<void>;
   savePlan(patientId: string, plan: Plan): Promise<void>;
+  /** Whether the Patient has a Plan version; a Plan can't be undone once saved. */
+  planSaved(patientId: string): Promise<boolean>;
   /** Undoes a failed create: the Patient's rows and Auth user. */
   deletePatient(patientId: string, authUserId?: string): Promise<void>;
   setPin(authUserId: string, patientId: string, pin: string): Promise<void>;
@@ -22,7 +24,6 @@ export interface Profile {
   first_name: string;
   birthday: string;
   start_date: string;
-  photo_path?: string;
 }
 export interface Plan {
   weekdays: number[];
@@ -57,6 +58,11 @@ async function readRequest(
   return { ot, body: await req.json().catch(() => null) };
 }
 
+const failed = (e: unknown) => {
+  console.error(e);
+  return { early: reply(500, { error: "Something went wrong" }) };
+};
+
 const isText = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
 const isDate = (v: unknown) =>
@@ -76,12 +82,28 @@ function validPlan(plan: Body): boolean {
     );
 }
 
+// The call can error after the database committed (a dropped response). A saved Plan can't
+// be deleted, so if it is there the create succeeded; otherwise the error stands.
+async function savePlanOnce(backend: Backend, patientId: string, plan: Plan) {
+  // A first Plan has nothing to keep ids from, so item ids are dropped.
+  const items = plan.items.map((i) => {
+    const { id: _id, ...rest } = i as Body;
+    return rest;
+  });
+  try {
+    await backend.savePlan(patientId, { weekdays: plan.weekdays, items });
+  } catch (e) {
+    if (!(await backend.planSaved(patientId).catch(() => false))) throw e;
+    console.error("save_plan errored but the Plan is saved", e);
+  }
+}
+
 export async function createPatient(
   req: Request,
   backend: Backend,
   newPin: () => string = generatePin,
 ): Promise<Response> {
-  const r = await readRequest(req, backend);
+  const r = await readRequest(req, backend).catch(failed);
   if (r.early) return r.early;
   const raw = r.body?.profile;
   const plan = r.body?.plan;
@@ -89,13 +111,12 @@ export async function createPatient(
     !raw || !["full_name", "first_name", "birthday", "start_date"].every((k) => isText(raw[k])) ||
     !isDate(raw.birthday) || !isDate(raw.start_date) || (plan && !validPlan(plan))
   ) return reply(400, { error: "A valid profile and Plan are required" });
-  // Only these fields: the caller must not pick the Patient or someone else's photo.
+  // Only these fields: the caller must not pick the Patient. The photo is added after creation.
   const p: Profile = {
     full_name: raw.full_name,
     first_name: raw.first_name,
     birthday: raw.birthday,
     start_date: raw.start_date,
-    ...(isText(raw.photo_path) ? { photo_path: raw.photo_path } : {}),
   };
 
   const pin = newPin();
@@ -106,7 +127,7 @@ export async function createPatient(
     authUserId = await backend.createAuthUser(patientEmail(patientId), pin);
     await backend.saveDetails(patientId, authUserId, pin, p);
     // Last, because a saved Plan version can never be deleted; it is one transaction itself.
-    if (plan) await backend.savePlan(patientId, plan);
+    if (plan) await savePlanOnce(backend, patientId, plan);
     return reply(200, { patient_id: patientId, pin });
   } catch (e) {
     console.error(e);
@@ -120,11 +141,16 @@ export async function resetPin(
   backend: Backend,
   newPin: () => string = generatePin,
 ): Promise<Response> {
-  const r = await readRequest(req, backend);
+  const r = await readRequest(req, backend).catch(failed);
   if (r.early) return r.early;
   const patientId = r.body?.patient_id;
   if (!isText(patientId)) return reply(400, { error: "patient_id is required" });
-  const patient = await backend.ownedPatient(patientId);
+  let patient;
+  try {
+    patient = await backend.ownedPatient(patientId);
+  } catch (e) {
+    return failed(e).early;
+  }
   // Unknown and not-yours look the same, so IDs can't be probed.
   if (!patient || patient.otId !== r.ot.id || !patient.authUserId) {
     return reply(403, { error: "Not your Patient" });
