@@ -43,7 +43,8 @@ abstract interface class CloudBackend {
   /// Needs the Patient's current setup PIN.
   Future<void> unpair(String setupPin);
 
-  /// The Patient ID this tablet is paired to, or null.
+  /// The Patient ID this tablet is paired to, or null. Reads the local
+  /// session, so it works offline and never throws.
   Future<String?> pairedPatient();
 
   /// Stores one ended Exercise Run; uploading the same IDs again is a no-op.
@@ -68,8 +69,10 @@ abstract interface class CloudBackend {
 
   Future<void> signIn(String email, String password);
 
+  /// Clears the local session, so it works offline and never throws.
   Future<void> signOut();
 
+  /// Reads the local session, so it works offline and never throws.
   Future<bool> isSignedIn();
 
   Future<OtDetails> otDetails();

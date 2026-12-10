@@ -228,26 +228,67 @@ void main() {
     'changing what was passed in or handed out leaves the store alone',
     () async {
       final cloud = pairedFake();
-      final plan = mondayPlan();
       final run = endedRun('r1');
+      final photo = Uint8List.fromList([1, 2]);
 
-      await cloud.setPlan('P-001', plan);
       await cloud.uploadRun(run);
-      plan.weekdays.clear();
-      plan.items.clear();
+      await cloud.setPatientPhoto('P-001', photo, DateTime(2026, 12, 9));
       run.trials.clear();
-      (await cloud.patientState('P-001')).planHistory.single.plan.items.clear();
+      photo[0] = 9;
       (await cloud.runs('P-001')).single.actions.clear();
+      (await cloud.patientState('P-001')).profile.photo![1] = 9;
 
-      expect(
-        (await cloud.patientState('P-001')).planHistory.single.plan,
-        mondayPlan(),
-      );
       final stored = (await cloud.runs('P-001')).single;
       expect(stored.trials, hasLength(1));
       expect(stored.actions, hasLength(1));
+      expect(
+        (await cloud.patientState('P-001')).profile.photo,
+        Uint8List.fromList([1, 2]),
+      );
     },
   );
+
+  test('a Plan can\'t be changed once built', () {
+    final weekdays = {DateTime.monday};
+    final items = <PlanItem>[];
+    final plan = Plan(weekdays: weekdays, items: items);
+    final hash = plan.hashCode;
+
+    weekdays.add(DateTime.friday);
+    items.add((
+      exercise: 'Balloon Touch',
+      difficultyLevel: 1,
+      trials: 5,
+      runs: 1,
+    ));
+
+    expect(plan, Plan(weekdays: {DateTime.monday}, items: []));
+    expect(plan.hashCode, hash);
+    expect(() => plan.weekdays.add(DateTime.sunday), throwsUnsupportedError);
+    expect(() => plan.items.clear(), throwsUnsupportedError);
+  });
+
+  test('the local session can be read and cleared while offline', () async {
+    final cloud = pairedFake()..offline = true;
+
+    expect(await cloud.pairedPatient(), 'P-001');
+    expect(await cloud.isSignedIn(), isTrue);
+    await cloud.signOut();
+    expect(await cloud.isSignedIn(), isFalse);
+  });
+
+  test('a paired tablet can\'t read another Patient', () async {
+    final cloud = FakeCloudBackend(ot: dana, otPassword: 'demo-password')
+      ..patientsById['P-001'] = FakePatient(evelyn, setupPin: '482913')
+      ..patientsById['P-002'] = FakePatient(evelyn, setupPin: '135790')
+      ..pairedPatientId = 'P-001';
+
+    await expectLater(
+      cloud.patientState('P-002'),
+      throwsFailure(CloudFailure.denied),
+    );
+    await expectLater(cloud.runs('P-002'), throwsFailure(CloudFailure.denied));
+  });
 
   test('looking up a Patient shows them without pairing', () async {
     final cloud = pairedFake()..pairedPatientId = null;

@@ -59,8 +59,13 @@ class FakeCloudBackend implements CloudBackend {
   /// A call the signed-in OT or the Patient's paired tablet may make.
   Future<FakePatient> _patientCall(String patientId) async {
     await _call();
-    if (!signedIn && pairedPatientId != patientId) {
-      throw const CloudException(CloudFailure.sessionEnded);
+    if (!signedIn) {
+      if (pairedPatientId == null) {
+        throw const CloudException(CloudFailure.sessionEnded);
+      }
+      if (pairedPatientId != patientId) {
+        throw const CloudException(CloudFailure.denied);
+      }
     }
     return _patient(patientId);
   }
@@ -79,11 +84,26 @@ class FakeCloudBackend implements CloudBackend {
 
   String _newPin() => _random.nextInt(1000000).toString().padLeft(6, '0');
 
-  static Plan _copyPlan(Plan p) =>
-      Plan(weekdays: {...p.weekdays}, items: [...p.items]);
+  static Uint8List? _copyBytes(Uint8List? b) =>
+      b == null ? null : Uint8List.fromList(b);
 
-  static PlanVersion _copyVersion(PlanVersion v) =>
-      (effectiveFrom: v.effectiveFrom, plan: _copyPlan(v.plan));
+  static PatientProfile _copyProfile(PatientProfile p) => PatientProfile(
+    patientId: p.patientId,
+    fullName: p.fullName,
+    birthday: p.birthday,
+    startDate: p.startDate,
+    photo: _copyBytes(p.photo),
+    photoChangedAt: p.photoChangedAt,
+  );
+
+  static OtDetails _copyOt(OtDetails d, {String? clinic}) => OtDetails(
+    fullName: d.fullName,
+    credentials: d.credentials,
+    phone: d.phone,
+    email: d.email,
+    photo: _copyBytes(d.photo),
+    clinic: clinic ?? d.clinic,
+  );
 
   // The rows are immutable; only the lists need copying.
   static RecordedRun _copyRun(RecordedRun r) => (
@@ -104,7 +124,7 @@ class FakeCloudBackend implements CloudBackend {
     String setupPin,
   ) async {
     await _call();
-    return _checkPin(patientId, setupPin).profile;
+    return _copyProfile(_checkPin(patientId, setupPin).profile);
   }
 
   @override
@@ -125,7 +145,6 @@ class FakeCloudBackend implements CloudBackend {
 
   @override
   Future<String?> pairedPatient() async {
-    await _call();
     return pairedPatientId;
   }
 
@@ -157,7 +176,7 @@ class FakeCloudBackend implements CloudBackend {
       fullName: p.fullName,
       birthday: p.birthday,
       startDate: p.startDate,
-      photo: photo,
+      photo: Uint8List.fromList(photo),
       photoChangedAt: changedAt,
     );
   }
@@ -166,12 +185,12 @@ class FakeCloudBackend implements CloudBackend {
   Future<PatientState> patientState(String patientId) async {
     final patient = await _patientCall(patientId);
     return (
-      profile: patient.profile,
+      profile: _copyProfile(patient.profile),
       paired: pairedPatientId == patientId,
-      planHistory: [for (final v in patient.planHistory) _copyVersion(v)],
+      planHistory: [...patient.planHistory],
       otNote: patient.otNote,
       nextAppointment: patient.nextAppointment,
-      ot: ot,
+      ot: _copyOt(ot),
     );
   }
 
@@ -192,33 +211,24 @@ class FakeCloudBackend implements CloudBackend {
 
   @override
   Future<void> signOut() async {
-    await _call();
     signedIn = false;
   }
 
   @override
   Future<bool> isSignedIn() async {
-    await _call();
     return signedIn;
   }
 
   @override
   Future<OtDetails> otDetails() async {
     await _otCall();
-    return ot;
+    return _copyOt(ot);
   }
 
   @override
   Future<void> saveOtDetails(OtDetails details) async {
     await _otCall();
-    ot = OtDetails(
-      fullName: details.fullName,
-      credentials: details.credentials,
-      phone: details.phone,
-      email: details.email,
-      photo: details.photo,
-      clinic: ot.clinic,
-    );
+    ot = _copyOt(details, clinic: ot.clinic);
   }
 
   @override
@@ -227,9 +237,9 @@ class FakeCloudBackend implements CloudBackend {
     return [
       for (final MapEntry(key: id, value: p) in patientsById.entries)
         (
-          profile: p.profile,
+          profile: _copyProfile(p.profile),
           paired: pairedPatientId == id,
-          planHistory: [for (final v in p.planHistory) _copyVersion(v)],
+          planHistory: [...p.planHistory],
           runs: [for (final r in _oldestFirst(p.runs.values)) r.run],
         ),
     ];
@@ -252,12 +262,12 @@ class FakeCloudBackend implements CloudBackend {
       fullName: fullName,
       birthday: birthday,
       startDate: startDate,
-      photo: photo,
+      photo: _copyBytes(photo),
       photoChangedAt: photo == null ? null : DateTime.now(),
     );
     final pin = _newPin();
     patientsById[profile.patientId] = FakePatient(profile, setupPin: pin);
-    return (profile: profile, setupPin: pin);
+    return (profile: _copyProfile(profile), setupPin: pin);
   }
 
   @override
@@ -303,7 +313,7 @@ class FakeCloudBackend implements CloudBackend {
   Future<void> setPlan(String patientId, Plan plan) async {
     await _otCall();
     _patient(patientId).planHistory
-        .add((effectiveFrom: DateTime.now(), plan: _copyPlan(plan)));
+        .add((effectiveFrom: DateTime.now(), plan: plan));
   }
 
   @override

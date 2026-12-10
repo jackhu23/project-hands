@@ -56,7 +56,10 @@ typedef PlanItem = ({
 /// `DateTime.sunday`; a Plan with no items is a cleared Plan.
 @immutable
 class Plan {
-  const Plan({required this.weekdays, required this.items});
+  /// Keeps unmodifiable copies, so a held Plan and its hash never change.
+  Plan({required Set<int> weekdays, required List<PlanItem> items})
+    : weekdays = Set.unmodifiable(weekdays),
+      items = List.unmodifiable(items);
 
   final Set<int> weekdays;
   final List<PlanItem> items;
