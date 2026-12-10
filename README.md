@@ -82,6 +82,14 @@ GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on 
 
 A new push to a pull request cancels its older run.
 
+## Cloud backend (Supabase)
+
+There's one hosted Supabase project, used for both development and the demo ([ADR 0003](docs/adr/0003-supabase-with-on-device-cache-and-outbox.md)).
+
+- **Project URL and publishable key** (formerly the anon key) are public by design, since Row Level Security protects the data. They're committed in [`config/supabase.json`](config/supabase.json), and the apps read them with `--dart-define-from-file=config/supabase.json`.
+- **Access token and database password** are needed to apply migrations and deploy Edge Functions. CI reads them from the GitHub secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`. To work locally, copy `.env.example` to `.env` (git-ignored) and fill it in: ask the project lead to add you to the Supabase project, then create your own access token under Account → Access Tokens and get the database password from the project lead.
+- **The secret key** (formerly the service role key) bypasses Row Level Security. It's never committed and never put in GitHub secrets. It lives only in Supabase, which gives it to Edge Functions automatically.
+
 ## Contributing
 
 - One branch per issue, named `issue-<N>-<short-slug>`, branched from `main`. Never commit to `main` directly.
