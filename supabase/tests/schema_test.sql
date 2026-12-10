@@ -51,6 +51,15 @@ begin
   assert has_sequence_privilege(
     'service_role', 'public.patient_number', 'usage, select'
   ), 'service_role can''t use the Patient ID sequence';
+  -- Anyone who could call this could sign any Auth user out.
+  foreach role in array array['anon', 'authenticated'] loop
+    assert not has_function_privilege(
+      role, 'public.revoke_patient_sessions(uuid)', 'execute'
+    ), role || ' can revoke sessions';
+  end loop;
+  assert has_function_privilege(
+    'service_role', 'public.revoke_patient_sessions(uuid)', 'execute'
+  ), 'service_role can''t revoke sessions';
 end;
 $$;
 

@@ -17,3 +17,9 @@ Deno.test("generatePin gives six digits and skips trivial PINs", () => {
     assert(/^[0-9]{6}$/.test(pin) && !isTrivialPin(pin), pin);
   }
 });
+
+Deno.test("generatePin is not biased towards low digits", () => {
+  const counts = Array(10).fill(0);
+  for (let n = 0; n < 20000; n++) for (const d of generatePin()) counts[Number(d)]++;
+  assert(Math.max(...counts) / Math.min(...counts) < 1.15, counts.join());
+});
