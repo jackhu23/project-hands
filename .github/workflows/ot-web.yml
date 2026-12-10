@@ -32,8 +32,10 @@ jobs:
       - id: deploy
         if: github.event_name == 'push' || !github.event.pull_request.head.repo.fork
         # The secrets reach this step only, not the build or its dependencies.
-        # They're read from the job's environment (production or preview)
-        # when set there, else from the repository.
+        # Intended setup: the secrets live on the production and preview
+        # environments, and production accepts only main. Pending repo-owner
+        # task: today they're still repository secrets and production has no
+        # branch rule, so a same-repo branch could deploy to production.
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

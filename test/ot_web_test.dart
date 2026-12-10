@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/models.dart';
+import 'package:hands/ot_web/main.dart';
 import 'package:hands/ot_web/ot_web_app.dart';
 
 const dana = OtDetails(
@@ -210,5 +211,14 @@ void main() {
 
     expect(find.text('Email or password is wrong.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('a reload keeps the path and the ?from= query', () {
+    final url = Uri.parse(
+      'https://ot.example/sign-in?from=/patients/P-002/runs',
+    );
+
+    expect(startLocation(url), '/sign-in?from=/patients/P-002/runs');
+    expect(startLocation(Uri.parse('https://ot.example/')), '/');
   });
 }

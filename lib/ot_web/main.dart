@@ -15,10 +15,15 @@ void main() {
     OtWebApp(
       backend: backend,
       clinic: backend.ot.clinic,
-      initialLocation: Uri.base.path,
+      initialLocation: startLocation(Uri.base),
     ),
   );
 }
+
+/// The route a page load opens: the URL's path and query, so a reload of
+/// `/sign-in?from=...` still knows where to go after sign-in.
+String startLocation(Uri url) =>
+    Uri(path: url.path, query: url.hasQuery ? url.query : null).toString();
 
 // shortcut: the fake with synthetic demo data stands in for Supabase, so a
 // reload signs the OT out; swap in the Supabase backend with #77.
