@@ -8,6 +8,19 @@ begin;
 create schema rls_test;
 grant usage on schema rls_test to anon, authenticated;
 
+-- Acts as the Auth user the API would: both settings, since older images'
+-- auth.uid() reads the first and newer ones the second.
+create function rls_test.sign_in(uid text) returns void
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claim.sub', uid, true);
+  perform set_config('request.jwt.claims',
+    format('{"sub":"%s","role":"authenticated"}', uid), true);
+  set local role authenticated;
+end;
+$$;
+
 -- Rows a statement changed or returned; 0 when it was refused.
 create function rls_test.affected(sql text) returns bigint
 language plpgsql
@@ -123,10 +136,7 @@ from generate_series(1, 2) n;
 -- An OT can't read another OT's Patient or any of their data.
 do $$
 begin
-  perform set_config('request.jwt.claims',
-    '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
-  set local role authenticated;
-  raise notice 'DEBUG uid=% user=% claims=% ot=% mine=% rolbypass=%', auth.uid(), current_user, current_setting('request.jwt.claims', true), (select count(*) from public.ots), public.is_my_patient('P-901'), (select rolbypassrls from pg_roles where rolname='postgres');
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000001');
   assert rls_test.counts() = rls_test.mine_only(), 'OT A sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.patients where id = 'P-902'$q$) = 0,
     'OT A reads P-902';
@@ -134,9 +144,7 @@ begin
     'OT A reads P-902 last active';
   reset role;
 
-  perform set_config('request.jwt.claims',
-    '{"sub":"bbbbbbbb-0000-0000-0000-000000000001","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('bbbbbbbb-0000-0000-0000-000000000001');
   assert rls_test.counts() = rls_test.mine_only(), 'OT B sees ' || rls_test.counts()::text;
   reset role;
 end;
@@ -145,9 +153,7 @@ $$;
 -- An OT writes only their own Patients' data and their own details.
 do $$
 begin
-  perform set_config('request.jwt.claims',
-    '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000001');
   -- Own work succeeds.
   assert rls_test.affected($q$update public.ots set phone = '(000) 555-0199'$q$) = 1,
     'OT A can''t edit their own details';
@@ -193,17 +199,13 @@ $$;
 -- read the setup PIN.
 do $$
 begin
-  perform set_config('request.jwt.claims',
-    '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
   assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 1 sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.ots where id = 'bbbbbbbb-0000-0000-0000-000000000011'$q$) = 0,
     'tablet 1 reads OT B';
   reset role;
 
-  perform set_config('request.jwt.claims',
-    '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('bbbbbbbb-0000-0000-0000-000000000002');
   assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 2 sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.patients where id = 'P-901'$q$) = 0,
     'tablet 2 reads P-901';
@@ -214,9 +216,7 @@ $$;
 -- A tablet for P-901 can't write anything of P-902's.
 do $$
 begin
-  perform set_config('request.jwt.claims',
-    '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
   assert rls_test.affected($q$update public.patient_profiles set photo_path = 'x' where patient_id = 'P-902'$q$) = 0,
     'tablet 1 changes P-902 photo';
   assert rls_test.affected($q$insert into public.sessions (id, patient_id, started_at) values ('s9', 'P-902', now())$q$) = 0,
@@ -240,9 +240,7 @@ $$;
 -- own photo.
 do $$
 begin
-  perform set_config('request.jwt.claims',
-    '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}', true);
-  set local role authenticated;
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
   assert rls_test.affected($q$insert into public.plan_versions (patient_id, weekdays, effective_from) values ('P-901', '{1}', clock_timestamp())$q$) = 0,
     'tablet adds a Plan version';
   assert rls_test.affected($q$select public.save_plan('P-901', '{1}', '[]')$q$) = 0,
@@ -290,9 +288,7 @@ begin
   foreach who in array array[
     'aaaaaaaa-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000002'
   ] loop
-    perform set_config('request.jwt.claims',
-      format('{"sub":"%s","role":"authenticated"}', who), true);
-    set local role authenticated;
+    perform rls_test.sign_in(who);
     foreach t in array array[
       'sessions', 'exercise_runs', 'trials', 'pauses', 'actions', 'touch_samples',
       'plan_versions', 'plan_items'
