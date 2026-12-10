@@ -90,6 +90,13 @@ There's one hosted Supabase project, used for both development and the demo ([AD
 - **Access token and database password** are needed to apply migrations and deploy Edge Functions. They're stored as the GitHub secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`, ready for the migrate and deploy workflows that later issues add. To work locally, copy `.env.example` to `.env` (git-ignored) and fill it in: ask the project lead to add you to the Supabase project, then create your own access token under Account → Access Tokens and get the database password from the project lead.
 - **The secret key** (formerly the service role key) bypasses Row Level Security. It's never committed and never put in GitHub secrets. It lives only in Supabase, which gives it to Edge Functions automatically.
 
+## OT web app hosting (Vercel)
+
+The OT web app is hosted on Vercel, with a preview for every pull request ([ADR 0004](docs/adr/0004-flutter-web-for-the-ot-web-app.md)). Vercel can't build Flutter, so a GitHub Action builds the web output and deploys it prebuilt; Vercel's own Git builds are switched off (Ignored Build Step: "Don't build anything").
+
+- **Secrets:** `VERCEL_TOKEN`, `VERCEL_ORG_ID` (the Project HANDS team ID) and `VERCEL_PROJECT_ID` are GitHub secrets. The token belongs to the project lead's Vercel account; ask them if it needs rotating.
+- **Preview links are public.** Vercel Authentication is off, because on the Hobby plan only the lead could open protected previews, so teammates and OTs couldn't review them. Anyone with a link reaches the sign-in page; the data stays behind Supabase sign-in and Row Level Security, and it's synthetic.
+
 ## Contributing
 
 - One branch per issue, named `issue-<N>-<short-slug>`, branched from `main`. Never commit to `main` directly.
