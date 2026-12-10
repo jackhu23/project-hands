@@ -9,6 +9,7 @@ import 'package:hands/balloon_touch/run_summary_screen.dart';
 import 'package:hands/balloon_touch/session.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
+import 'package:hands/therapist/ot_note_card.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import 'tablet_sizes.dart';
@@ -180,6 +181,7 @@ Future<void> openSummary(WidgetTester tester, String runId) async {
             builder: (_) => RunSummaryScreen(
               runs: db.runs,
               missLiftOffs: db.missLiftOffs,
+              otNote: () => cachedOtNote(db),
               runId: runId,
             ),
           ),
@@ -643,6 +645,15 @@ void main() {
   });
 
   group('fits every tablet', () {
+    testWidgets('shows the OT note', (tester) async {
+      final db = await pumpApp(tester);
+      final id = await seedRun(db, threeTrials);
+      await openSummary(tester, id);
+      expect(find.text('FROM YOUR THERAPIST'), findsOneWidget);
+      expect(find.text('Great progress this week!'), findsOneWidget);
+      expect(find.text('Updated Dec 5'), findsOneWidget);
+    });
+
     testWidgets('completed', (tester) async {
       final db = await pumpApp(tester);
       final id = await seedRun(db, threeTrials);

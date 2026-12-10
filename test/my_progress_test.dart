@@ -93,7 +93,8 @@ void main() {
     await openProgress(tester);
 
     expect(find.text('No runs yet'), findsWidgets);
-    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.text('Great progress this week!'), findsOneWidget);
+    expect(find.text('Updated Dec 5'), findsOneWidget);
     expect(find.text('All levels'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^Level \d$')), findsNothing);
     expect(stat('Runs completed 0'), findsOneWidget);
@@ -285,7 +286,8 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is Skeletonizer), findsWidgets);
     await tester.pump(const Duration(seconds: 10));
     expect(find.text("Couldn't load this"), findsNWidgets(3));
-    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.text('Great progress this week!'), findsOneWidget);
+    expect(find.text('Updated Dec 5'), findsOneWidget);
   });
 
   testWidgets('My progress and All runs fit every tablet size', (tester) async {
