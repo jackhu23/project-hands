@@ -105,6 +105,9 @@ void main() {
     await settle(tester);
 
     expect(find.text('MY PROFILE'), findsOneWidget);
+    // Close the screen so drift's stream clean-up timer fires.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('a photo picked on the profile shows on the Home chip', (
@@ -115,9 +118,14 @@ void main() {
     await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
     await settle(tester);
 
+    // The profile reads the database for real, which fake time can't wait for.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
     await tester.runAsync(() => db.savePhoto(Uint8List.fromList([9, 8, 7])));
     await settle(tester);
-    await tester.tap(find.text('Back to home'));
+    await tester.tap(find.byTooltip('Back to home'));
     await settle(tester);
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -133,6 +141,8 @@ void main() {
       ),
       findsOneWidget,
     );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('My therapist opens its page, with no lock and no settings', (
