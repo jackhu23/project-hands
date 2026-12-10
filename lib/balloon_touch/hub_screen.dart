@@ -51,6 +51,9 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   /// Today's undone Plan items for this Exercise; empty while loading, on a
   /// Rest day, with no Plan, or if the cache can't be read.
   List<PlanItem> _undone = const [];
+
+  /// Today's Balloon Touch items, done and undone, so RUN n OF m counts only
+  /// this Exercise.
   int _planTotal = 0;
 
   @override
@@ -58,6 +61,8 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
     super.initState();
     _loadPlan();
   }
+
+  static bool _isBalloonTouch(PlanItem i) => i.exercise == 'Balloon Touch';
 
   Future<void> _loadPlan() async {
     try {
@@ -69,9 +74,9 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
       setState(() {
         _undone = [
           for (final i in p.notDone)
-            if (i.exercise == 'Balloon Touch') i,
+            if (_isBalloonTouch(i)) i,
         ];
-        _planTotal = p.total;
+        _planTotal = _undone.length + p.done.where(_isBalloonTouch).length;
       });
     } on Object {
       // shortcut: a failed read shows the old layout, without a retry.
@@ -225,11 +230,7 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   /// The Plan shortcuts and the gap below them; 0 with none.
   double _planSectionH() {
     if (_undone.isEmpty) return 0;
-    final rows = (_undone.length + 1) ~/ 2;
-    return HandsSizes.planHeadH +
-        rows * HandsSizes.planCardH +
-        (rows - 1) * HandsSizes.gapS +
-        HandsSizes.gap;
+    return HandsSizes.planHeadH + HandsSizes.planCardH + HandsSizes.gap;
   }
 
   Widget _planShortcuts() => Column(
@@ -247,32 +248,32 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
             ),
             Text(
               '${_undone.length} left today · set by your therapist',
-              style: HandsText.body,
+              style: HandsText.caption,
             ),
           ],
         ),
       ),
-      for (var r = 0; r < _undone.length; r += 2)
-        SizedBox(
-          height: HandsSizes.planCardH,
-          child: Row(
-            spacing: HandsSizes.gap,
-            children: [
-              for (var i = r; i < r + 2; i++)
-                Expanded(
-                  child: i < _undone.length
-                      ? _PlanCard(
-                          item: _undone[i],
-                          run: _planTotal - _undone.length + i + 1,
-                          of: _planTotal,
-                          first: i == 0,
-                          onStart: () => _start(_undone[i]),
-                        )
-                      : const SizedBox(),
-                ),
-            ],
-          ),
+      // Next plus one Later; "left today" counts the rest.
+      SizedBox(
+        height: HandsSizes.planCardH,
+        child: Row(
+          spacing: HandsSizes.gap,
+          children: [
+            for (var i = 0; i < 2; i++)
+              Expanded(
+                child: i < _undone.length
+                    ? _PlanCard(
+                        item: _undone[i],
+                        run: _planTotal - _undone.length + i + 1,
+                        of: _planTotal,
+                        first: i == 0,
+                        onStart: () => _start(_undone[i]),
+                      )
+                    : const SizedBox(),
+              ),
+          ],
         ),
+      ),
     ],
   );
 
@@ -300,6 +301,9 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
           placeholder: minDifficultyLevel,
           onLoaded: (level) => setState(() => _level = level),
           builder: (_, _) => _LevelPicker(
+            height: _undone.isEmpty
+                ? HandsSizes.levelButtonH
+                : HandsSizes.planLevelButtonH,
             selected: _level ?? minDifficultyLevel,
             onChanged: (level) => setState(() => _level = level),
           ),
@@ -326,9 +330,10 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
         _StartButton(
           onPressed: _level == null ? null : _start,
           outline: _undone.isNotEmpty,
+          outlineColour: HandsColors.tealDeep,
           height: _undone.isEmpty
               ? HandsSizes.buttonPrimaryH
-              : HandsSizes.buttonSecondaryH,
+              : HandsSizes.planFreeStartH,
         ),
       ],
     ),
@@ -374,7 +379,13 @@ Widget _oneLine(Widget text) => FittedBox(
 );
 
 class _LevelPicker extends StatelessWidget {
-  const _LevelPicker({required this.selected, required this.onChanged});
+  const _LevelPicker({
+    required this.height,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final double height;
 
   final int selected;
   final ValueChanged<int> onChanged;
@@ -423,7 +434,7 @@ class _LevelPicker extends StatelessWidget {
             onTap: () => onChanged(n),
             borderRadius: radius,
             child: SizedBox(
-              height: HandsSizes.levelButtonH,
+              height: height,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 spacing: HandsSizes.gapXS / 2,
@@ -546,11 +557,13 @@ class _StartButton extends StatelessWidget {
   const _StartButton({
     required this.onPressed,
     this.outline = false,
+    this.outlineColour = HandsColors.borderStrong,
     this.height = HandsSizes.buttonPrimaryH,
   });
 
   final VoidCallback? onPressed;
   final bool outline;
+  final Color outlineColour;
   final double height;
 
   @override
@@ -565,7 +578,7 @@ class _StartButton extends StatelessWidget {
           color: outline ? HandsColors.white : null,
           border: outline
               ? Border.all(
-                  color: HandsColors.borderStrong,
+                  color: outlineColour,
                   width: HandsSizes.controlBorderW,
                 )
               : null,

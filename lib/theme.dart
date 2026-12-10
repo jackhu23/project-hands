@@ -171,7 +171,9 @@ abstract final class HandsSizes {
   static const planIcon = 36.0;
   static const planStartH = 64.0; // Start on a Plan shortcut card
   // Watch how and the setup, before the tab scrolls.
-  static const hubLowerMinH = 400.0;
+  static const hubLowerMinH = 380.0;
+  static const planLevelButtonH = 88.0; // Level picker beside Plan shortcuts
+  static const planFreeStartH = 66.0; // free Start beside Plan shortcuts
   static const panelGap = 18.0;
   static const controlGap = 10.0;
   static const controlBorderW = 2.0;
