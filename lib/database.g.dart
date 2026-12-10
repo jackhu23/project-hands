@@ -29,8 +29,19 @@ class $PatientsTable extends Patients
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _plusOnePlayedOnMeta = const VerificationMeta(
+    'plusOnePlayedOn',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, createdAt];
+  late final GeneratedColumn<String> plusOnePlayedOn = GeneratedColumn<String>(
+    'plus_one_played_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, createdAt, plusOnePlayedOn];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -56,6 +67,15 @@ class $PatientsTable extends Patients
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('plus_one_played_on')) {
+      context.handle(
+        _plusOnePlayedOnMeta,
+        plusOnePlayedOn.isAcceptableOrUnknown(
+          data['plus_one_played_on']!,
+          _plusOnePlayedOnMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -73,6 +93,10 @@ class $PatientsTable extends Patients
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      plusOnePlayedOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}plus_one_played_on'],
+      ),
     );
   }
 
@@ -85,17 +109,34 @@ class $PatientsTable extends Patients
 class PatientRow extends DataClass implements Insertable<PatientRow> {
   final String id;
   final DateTime createdAt;
-  const PatientRow({required this.id, required this.createdAt});
+
+  /// The local day (yyyy-MM-dd) the Home "+1" last played, so it plays once
+  /// per day even across restarts.
+  final String? plusOnePlayedOn;
+  const PatientRow({
+    required this.id,
+    required this.createdAt,
+    this.plusOnePlayedOn,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || plusOnePlayedOn != null) {
+      map['plus_one_played_on'] = Variable<String>(plusOnePlayedOn);
+    }
     return map;
   }
 
   PatientsCompanion toCompanion(bool nullToAbsent) {
-    return PatientsCompanion(id: Value(id), createdAt: Value(createdAt));
+    return PatientsCompanion(
+      id: Value(id),
+      createdAt: Value(createdAt),
+      plusOnePlayedOn: plusOnePlayedOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(plusOnePlayedOn),
+    );
   }
 
   factory PatientRow.fromJson(
@@ -106,6 +147,7 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
     return PatientRow(
       id: serializer.fromJson<String>(json['id']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      plusOnePlayedOn: serializer.fromJson<String?>(json['plusOnePlayedOn']),
     );
   }
   @override
@@ -114,15 +156,28 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'plusOnePlayedOn': serializer.toJson<String?>(plusOnePlayedOn),
     };
   }
 
-  PatientRow copyWith({String? id, DateTime? createdAt}) =>
-      PatientRow(id: id ?? this.id, createdAt: createdAt ?? this.createdAt);
+  PatientRow copyWith({
+    String? id,
+    DateTime? createdAt,
+    Value<String?> plusOnePlayedOn = const Value.absent(),
+  }) => PatientRow(
+    id: id ?? this.id,
+    createdAt: createdAt ?? this.createdAt,
+    plusOnePlayedOn: plusOnePlayedOn.present
+        ? plusOnePlayedOn.value
+        : this.plusOnePlayedOn,
+  );
   PatientRow copyWithCompanion(PatientsCompanion data) {
     return PatientRow(
       id: data.id.present ? data.id.value : this.id,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      plusOnePlayedOn: data.plusOnePlayedOn.present
+          ? data.plusOnePlayedOn.value
+          : this.plusOnePlayedOn,
     );
   }
 
@@ -130,44 +185,51 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
   String toString() {
     return (StringBuffer('PatientRow(')
           ..write('id: $id, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('plusOnePlayedOn: $plusOnePlayedOn')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, createdAt);
+  int get hashCode => Object.hash(id, createdAt, plusOnePlayedOn);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PatientRow &&
           other.id == this.id &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.plusOnePlayedOn == this.plusOnePlayedOn);
 }
 
 class PatientsCompanion extends UpdateCompanion<PatientRow> {
   final Value<String> id;
   final Value<DateTime> createdAt;
+  final Value<String?> plusOnePlayedOn;
   final Value<int> rowid;
   const PatientsCompanion({
     this.id = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.plusOnePlayedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PatientsCompanion.insert({
     required String id,
     required DateTime createdAt,
+    this.plusOnePlayedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt);
   static Insertable<PatientRow> custom({
     Expression<String>? id,
     Expression<DateTime>? createdAt,
+    Expression<String>? plusOnePlayedOn,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (createdAt != null) 'created_at': createdAt,
+      if (plusOnePlayedOn != null) 'plus_one_played_on': plusOnePlayedOn,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -175,11 +237,13 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
   PatientsCompanion copyWith({
     Value<String>? id,
     Value<DateTime>? createdAt,
+    Value<String?>? plusOnePlayedOn,
     Value<int>? rowid,
   }) {
     return PatientsCompanion(
       id: id ?? this.id,
       createdAt: createdAt ?? this.createdAt,
+      plusOnePlayedOn: plusOnePlayedOn ?? this.plusOnePlayedOn,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -193,6 +257,9 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (plusOnePlayedOn.present) {
+      map['plus_one_played_on'] = Variable<String>(plusOnePlayedOn.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -204,6 +271,7 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
     return (StringBuffer('PatientsCompanion(')
           ..write('id: $id, ')
           ..write('createdAt: $createdAt, ')
+          ..write('plusOnePlayedOn: $plusOnePlayedOn, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5230,11 +5298,13 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
 typedef $$PatientsTableCreateCompanionBuilder = PatientsCompanion Function({
   required String id,
   required DateTime createdAt,
+  Value<String?> plusOnePlayedOn,
   Value<int> rowid,
 });
 typedef $$PatientsTableUpdateCompanionBuilder = PatientsCompanion Function({
   Value<String> id,
   Value<DateTime> createdAt,
+  Value<String?> plusOnePlayedOn,
   Value<int> rowid,
 });
 
@@ -5298,6 +5368,11 @@ class $$PatientsTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5370,6 +5445,11 @@ class $$PatientsTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PatientsTableAnnotationComposer
@@ -5386,6 +5466,11 @@ class $$PatientsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
+    builder: (column) => column,
+  );
 
   Expression<T> sessionsRefs<T extends Object>(
     Expression<T> Function($$SessionsTableAnnotationComposer a) f,
@@ -5464,19 +5549,28 @@ class $$PatientsTableTableManager
               $$PatientsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$PatientsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> id = const Value.absent(),
-            Value<DateTime> createdAt = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) => PatientsCompanion(id: id, createdAt: createdAt, rowid: rowid),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<String?> plusOnePlayedOn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PatientsCompanion(
+                id: id,
+                createdAt: createdAt,
+                plusOnePlayedOn: plusOnePlayedOn,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String id,
                 required DateTime createdAt,
+                Value<String?> plusOnePlayedOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PatientsCompanion.insert(
                 id: id,
                 createdAt: createdAt,
+                plusOnePlayedOn: plusOnePlayedOn,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

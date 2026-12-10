@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import 'balloon_touch/hub_screen.dart';
 import 'cloud/cloud_backend.dart';
@@ -64,6 +65,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<_HeaderData?> _header = _loadHeader();
+
+  /// What Home last loaded; null while loading or with nothing cached.
   _HeaderData? _last;
 
   /// Shows the "+1" beside the Streak badge until it finishes.
@@ -74,7 +77,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<_HeaderData?> _loadHeader() async {
     final state = await database.cachedPatientState();
-    if (state == null) return null;
+    if (state == null) {
+      if (mounted && _last != null) setState(() => _last = null);
+      return null;
+    }
     final runs = await database.select(database.exerciseRuns).get();
     final now = DateTime.now();
     final data = (
@@ -83,15 +89,16 @@ class _HomeScreenState extends State<HomeScreen> {
       progress: planProgress(state.planHistory, runs, now),
       nextPlanDay: nextPlanDayName(state.planHistory.lastOrNull?.plan, now),
     );
-    // shortcut: "+1 once per day" is the moment the Plan is finished while
-    // Home is open; it isn't kept across app restarts.
-    final before = _last;
-    _last = data;
-    if (before != null &&
-        !before.streak.advancedToday &&
+    // The "+1" plays the first time Home sees today's Plan finished.
+    final play =
+        mounted &&
         data.streak.advancedToday &&
-        mounted) {
-      setState(() => _plusOne = true);
+        await database.claimPlusOne(state.profile.patientId, now);
+    if (mounted) {
+      setState(() {
+        _last = data;
+        if (play) _plusOne = true;
+      });
     }
     return data;
   }
@@ -104,8 +111,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _startItem(PlanItem item) async {
-    // Tracing can't be played yet.
-    if (item.exercise != 'Balloon Touch') return;
     await startBalloonTouchRun(
       context,
       database,
@@ -144,14 +149,32 @@ class _HomeScreenState extends State<HomeScreen> {
         .showSnackBar(const SnackBar(content: Text('All data cleared')));
   }
 
+  /// [card], as a skeleton while Home loads; still tappable.
+  Widget _skeleton(Widget card) =>
+      Skeletonizer(enabled: _last == null, ignorePointers: false, child: card);
+
   @override
   Widget build(BuildContext context) {
+    final progress = _last?.progress;
+    final next = progress?.next;
+    final planned = next != null && canStart(next);
+    final finished = progress != null && allDone(progress);
     final cards = [
       _ExerciseCard(
         icon: _balloonIcon,
-        eyebrow: 'READY WHEN YOU ARE',
+        eyebrow: planned
+            ? 'NEXT UP · RUN ${progress!.done.length + 1} OF ${progress.total}'
+            : finished
+            ? 'PRACTISE ANY TIME'
+            : 'READY WHEN YOU ARE',
         title: 'Balloon Touch',
-        body: 'Pop each balloon with one finger.',
+        body: planned
+            ? 'Level ${next.difficultyLevel} · ${next.trials} '
+                  '${next.trials == 1 ? 'balloon' : 'balloons'}'
+            : finished
+            ? "Extra practice is always welcome. It won't change your plan."
+            : 'Pop each balloon with one finger.',
+        highlight: planned,
         cta: 'Start',
         onTap: () => _open(
           context,
@@ -229,10 +252,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       spacing: HandsSizes.gap,
                       children: [
                         for (final (i, card) in cards.indexed)
+                          // The skeleton sits inside the entrance, so loading
+                          // doesn't replay it.
                           Expanded(
                             child: still
-                                ? card
-                                : card
+                                ? _skeleton(card)
+                                : _skeleton(card)
                                       .animate(delay: HandsMotion.stagger * i)
                                       .fadeIn(duration: HandsMotion.entrance)
                                       .slideY(
@@ -357,7 +382,9 @@ class _Hero extends StatelessWidget {
                         if (header case final h?)
                           Flexible(
                             child: _PatientChip(h.profile, onTap: onProfile),
-                          ),
+                          )
+                        else
+                          const Flexible(child: _PatientChipSkeleton()),
                         Flexible(child: _TherapistButton(onTherapist)),
                       ],
                     ),
@@ -564,6 +591,28 @@ class _PatientChip extends StatelessWidget {
   }
 }
 
+/// The chip's placeholder while Home loads.
+class _PatientChipSkeleton extends StatelessWidget {
+  const _PatientChipSkeleton();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: IgnorePointer(
+      child: Skeletonizer(
+        child: _PatientChip(
+          PatientProfile(
+            patientId: '',
+            fullName: 'Loading name',
+            birthday: DateTime(2000),
+            startDate: DateTime(2000),
+          ),
+          onTap: () {},
+        ),
+      ),
+    ),
+  );
+}
+
 class _TherapistButton extends StatelessWidget {
   const _TherapistButton(this.onPressed);
 
@@ -611,10 +660,14 @@ class _ExerciseCard extends StatelessWidget {
     required this.body,
     this.cta,
     this.onTap,
+    this.highlight = false,
   });
 
   final String icon, eyebrow, title, body;
   final String? cta;
+
+  /// The Plan's next run: a panel fill and a stronger border.
+  final bool highlight;
   final VoidCallback? onTap;
 
   @override
@@ -674,11 +727,16 @@ class _ExerciseCard extends StatelessWidget {
     );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: HandsColors.white,
+        color: highlight ? HandsColors.panel : HandsColors.white,
         borderRadius: radius,
         border: placeholder
             ? null
-            : Border.all(color: HandsColors.border, width: HandsSizes.borderW),
+            : Border.all(
+                color: highlight
+                    ? HandsColors.borderStrong
+                    : HandsColors.border,
+                width: HandsSizes.borderW,
+              ),
         boxShadow: const [
           BoxShadow(
             color: HandsColors.shadow,

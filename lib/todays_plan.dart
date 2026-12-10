@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -18,6 +15,15 @@ const _cloudOffIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.6 16.9A5 5 0 0 0 18 10h-1.3A8 8 0 0 0 9 4.1M5.8 5.8A8 8 0 0 0 7 20h11M2 2l20 20"/></svg>';
 
 const _doneColour = Color(0xFFB9D9E2);
+
+/// The one Exercise a Patient can play so far.
+const balloonTouch = 'Balloon Touch';
+
+/// Whether a Plan item can be started from Home.
+bool canStart(PlanItem i) => i.exercise == balloonTouch;
+
+const _chevronIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
 
 /// Whether the Patient has finished every Plan item today.
 bool allDone(PlanProgress p) =>
@@ -73,7 +79,11 @@ class PlanPanel extends StatelessWidget {
       else if (p.day == PlanDay.planDay) ...[
         for (final item in p.done) _row(text: _slotText(item), done: true),
         for (final (i, item) in p.notDone.indexed)
-          _row(text: _slotText(item), next: i == 0, onTap: () => onStart(item)),
+          _row(
+            text: _slotText(item),
+            next: i == 0,
+            onTap: canStart(item) ? () => onStart(item) : null,
+          ),
       ] else
         _note(p),
     ];
@@ -162,7 +172,9 @@ class PlanPanel extends StatelessWidget {
       side: done
           ? BorderSide.none
           : BorderSide(
-              color: next ? HandsColors.red : HandsColors.onTealLine,
+              color: next
+                  ? HandsColors.red
+                  : HandsColors.white.withValues(alpha: 0.7),
               width: next ? 3 : 1.5,
             ),
     );
@@ -213,16 +225,17 @@ class PlanPanel extends StatelessWidget {
                 if (done)
                   Text('Done', style: style.copyWith(color: _doneColour))
                 else ...[
-                  if (next)
+                  if (next && onTap != null)
                     Text(
                       'NEXT',
                       style: HandsText.eyebrow.copyWith(fontSize: 14),
                     ),
-                  lineIcon(
-                    arrowIcon,
-                    next ? HandsColors.red : HandsColors.white,
-                    HandsSizes.ctaIcon,
-                  ),
+                  if (onTap != null)
+                    lineIcon(
+                      next ? arrowIcon : _chevronIcon,
+                      next ? HandsColors.red : HandsColors.white,
+                      HandsSizes.ctaIcon,
+                    ),
                 ],
               ],
             ),
@@ -263,8 +276,9 @@ class OfflineNote extends StatelessWidget {
   );
 }
 
-/// The "+1" beside the fire Streak badge: it pops in, floats away and calls
-/// [onDone]. With reduced motion it shows still for 3 s.
+/// The "+1" beside the fire Streak badge: it pops in, holds, floats up and
+/// fades over about 3.2 s, then calls [onDone]. With reduced motion it shows
+/// still for 3 s.
 class PlusOneChip extends StatefulWidget {
   const PlusOneChip({super.key, required this.onDone});
 
@@ -274,23 +288,33 @@ class PlusOneChip extends StatefulWidget {
   State<PlusOneChip> createState() => _PlusOneChipState();
 }
 
-class _PlusOneChipState extends State<PlusOneChip> {
-  Timer? _timer;
+class _PlusOneChipState extends State<PlusOneChip>
+    with SingleTickerProviderStateMixin {
+  // A ticker, not a Timer, so a leaving page leaves nothing pending.
+  // preserve: the still 3 s under reduce motion must not skip to its end.
+  late final _c =
+      AnimationController(
+        vsync: this,
+        animationBehavior: AnimationBehavior.preserve,
+      )..addStatusListener((s) {
+        if (s == AnimationStatus.completed) widget.onDone();
+      });
+  bool _started = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _timer ??= Timer(
-      MediaQuery.disableAnimationsOf(context)
-          ? const Duration(seconds: 3)
-          : const Duration(milliseconds: 3200),
-      widget.onDone,
-    );
+    if (_started) return;
+    _started = true;
+    _c.duration = MediaQuery.disableAnimationsOf(context)
+        ? const Duration(seconds: 3)
+        : const Duration(milliseconds: 3200);
+    _c.forward();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _c.dispose();
     super.dispose();
   }
 
@@ -313,21 +337,23 @@ class _PlusOneChipState extends State<PlusOneChip> {
       ),
     );
     if (MediaQuery.disableAnimationsOf(context)) return chip;
-    return chip
-        .animate()
-        .scale(
-          begin: const Offset(0.6, 0.6),
-          end: const Offset(1.2, 1.2),
-          duration: 240.ms,
-        )
-        .then()
-        .scale(
-          begin: const Offset(1.2, 1.2),
-          end: const Offset(1, 1),
-          duration: 160.ms,
-        )
-        .then(delay: 2.seconds)
-        .slideY(begin: 0, end: -0.6, duration: 800.ms)
-        .fadeOut(duration: 800.ms);
+    // Pops in (0.6, 1.2, 1), holds, then from 0.75 floats up and fades.
+    final pop = TweenSequence([
+      TweenSequenceItem(tween: Tween(begin: 0.6, end: 1.2), weight: 3),
+      TweenSequenceItem(tween: Tween(begin: 1.2, end: 1.0), weight: 2),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 25),
+    ]).animate(CurvedAnimation(parent: _c, curve: const Interval(0, 0.75)));
+    final leave = CurvedAnimation(parent: _c, curve: const Interval(0.75, 1));
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) => Opacity(
+        opacity: 1 - leave.value,
+        child: Transform.translate(
+          offset: Offset(0, -16 * leave.value),
+          child: Transform.scale(scale: pop.value, child: child),
+        ),
+      ),
+      child: chip,
+    );
   }
 }

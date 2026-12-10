@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/database.dart';
+import 'package:hands/balloon_touch/exercise_screen.dart';
 import 'package:hands/home_screen.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
+import 'package:hands/todays_plan.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import 'history_test.dart' show popBalloon, tapAndSettle;
 import 'home_test.dart' show settle;
@@ -41,11 +44,13 @@ Future<void> completedRun(
       );
 }
 
-/// Caches a Plan with the single item, on every weekday except [rest].
+/// Caches a Plan of [items] ((level, trials) pairs of Balloon Touch), on
+/// every weekday except [rest].
 Future<HandsDatabase> pairWithPlan(
   HandsDatabase db, {
-  int trials = 1,
+  List<(int, int)> items = const [(1, 1)],
   Set<int> rest = const {},
+  String exercise = 'Balloon Touch',
 }) async {
   final s = evelynState();
   await db.cachePatientState((
@@ -60,12 +65,13 @@ Future<HandsDatabase> pairWithPlan(
               if (!rest.contains(d)) d,
           },
           items: [
-            (
-              exercise: 'Balloon Touch',
-              difficultyLevel: 1,
-              trials: trials,
-              runs: 1,
-            ),
+            for (final (level, trials) in items)
+              (
+                exercise: exercise,
+                difficultyLevel: level,
+                trials: trials,
+                runs: 1,
+              ),
           ],
         ),
       ),
@@ -82,10 +88,19 @@ Future<void> openHome(
   WidgetTester tester,
   HandsDatabase db, {
   Set<int> rest = const {},
+  List<(int, int)> items = const [(1, 1)],
+  String exercise = 'Balloon Touch',
   bool plan = true,
+  bool restart = false,
 }) async {
   await pumpApp(tester, db, _size, true);
-  if (plan) await pairWithPlan(db, rest: rest);
+  // pumpApp's own launch may have played the "+1"; a restart keeps it played.
+  if (!restart) {
+    await db.customStatement('UPDATE patients SET plus_one_played_on = NULL');
+  }
+  if (plan) {
+    await pairWithPlan(db, rest: rest, items: items, exercise: exercise);
+  }
   final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
   await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
@@ -184,6 +199,102 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
+  testWidgets('a slot starts its exact settings, and next advances', (
+    tester,
+  ) async {
+    await openHome(tester, db, items: [(1, 1), (3, 10), (2, 1)]);
+    expect(find.text('Set by your therapist. 0 of 3 done'), findsOneWidget);
+
+    // An upcoming slot, not the next one, at settings the free run lacks.
+    await tapAndSettle(
+      tester,
+      find.text('Balloon Touch · Level 3 · 10 balloons'),
+    );
+    final session = tester
+        .widget<ExerciseScreen>(find.byType(ExerciseScreen))
+        .session;
+    expect(session.exerciseRun.difficultyLevel, 3);
+    expect(session.exerciseRun.balloonCount, 10);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await settle(tester);
+
+    // The next slot, a one-balloon run, completes and advances next.
+    await completedRun(db, 1, 1);
+    await openHome(tester, db, items: [(1, 1), (3, 10), (2, 1)]);
+    expect(find.text('Set by your therapist. 1 of 3 done'), findsOneWidget);
+    expect(find.text('NEXT UP · RUN 2 OF 3'), findsOneWidget);
+    expect(find.text('Level 3 · 10 balloons'), findsOneWidget);
+  });
+
+  testWidgets('the first card follows the Plan, then invites extra practice', (
+    tester,
+  ) async {
+    await openHome(tester, db, items: [(1, 1), (3, 10)]);
+    expect(find.text('NEXT UP · RUN 1 OF 2'), findsOneWidget);
+    expect(find.text('Level 1 · 1 balloon'), findsOneWidget);
+    expect(find.text('READY WHEN YOU ARE'), findsNothing);
+
+    await completedRun(db, 1, 1);
+    await completedRun(db, 3, 10);
+    await openHome(tester, db, items: [(1, 1), (3, 10)]);
+    expect(find.text('PRACTISE ANY TIME'), findsOneWidget);
+    expect(
+      find.text("Extra practice is always welcome. It won't change your plan."),
+      findsOneWidget,
+    );
+    expect(find.text('Set by your therapist. 2 of 2 done'), findsNothing);
+    expect(find.text('2 of 2 done. Great work, Evelyn!'), findsOneWidget);
+  });
+
+  testWidgets('a slot for an Exercise that cannot be played is not a button', (
+    tester,
+  ) async {
+    await openHome(tester, db, exercise: 'Tracing');
+    final row = find.text('Tracing · Level 1 · 1 balloon');
+    expect(row, findsOneWidget);
+    expect(
+      find.ancestor(of: row, matching: find.byType(InkWell)),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<InkWell>(
+            find.ancestor(of: row, matching: find.byType(InkWell)),
+          )
+          .onTap,
+      isNull,
+    );
+  });
+
+  testWidgets('"+1" plays once a day, even after a restart', (tester) async {
+    await completedRun(db, 1, 1);
+    await openHome(tester, db);
+    expect(find.text('+1'), findsOneWidget);
+
+    await openHome(tester, db, restart: true); // the same day
+    expect(find.text('+1'), findsNothing);
+    expect(await db.claimPlusOne('P-001', DateTime.now()), isFalse);
+    expect(
+      await db.claimPlusOne(
+        'P-001',
+        DateTime.now().add(const Duration(days: 1)),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('under reduce motion "+1" shows still for 3 s', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await completedRun(db, 1, 1);
+    await openHome(tester, db);
+    expect(find.text('+1'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('+1'), findsNothing);
+  });
+
   testWidgets('a Rest day says so and keeps the Exercise cards usable', (
     tester,
   ) async {
@@ -272,6 +383,11 @@ void main() {
 
     expect(find.text("Today's plan"), findsOneWidget);
     expect(find.text("Your therapist hasn't set a plan yet"), findsNothing);
+    // The chip, the panel rows and the cards are all skeletons.
+    expect(
+      find.byWidgetPredicate((w) => w is Skeletonizer && w.enabled),
+      findsAtLeastNWidgets(3),
+    );
   });
 
   testWidgets('every state fits every tablet size', (tester) async {
@@ -293,6 +409,42 @@ void main() {
     await expectFitsTablets(tester, () => pumpApp(tester, db, _size));
     await db.clearAll();
     await expectFitsTablets(tester, () => pumpApp(tester, db, _size));
+  });
+  testWidgets('the offline note and "+1" fit, clear of the cards', (
+    tester,
+  ) async {
+    await completedRun(db, 1, 1);
+    final failed = ValueNotifier(true);
+    await expectFitsTablets(tester, () async {
+      await openHome(tester, db);
+      final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            database: db,
+            backend: backend,
+            patientId: 'P-001',
+            syncFailed: failed,
+          ),
+        ),
+      );
+      await settle(tester);
+    });
+    for (final size in tabletSizes) {
+      tester.view.physicalSize = size;
+      await tester.pump(const Duration(milliseconds: 100));
+      final card = find
+          .ancestor(
+            of: find.text('New exercise'),
+            matching: find.byType(DecoratedBox),
+          )
+          .first;
+      expect(
+        tester.getRect(find.byType(OfflineNote)).top,
+        greaterThanOrEqualTo(tester.getRect(card).bottom),
+        reason: 'at $size',
+      );
+    }
   });
 }
 
