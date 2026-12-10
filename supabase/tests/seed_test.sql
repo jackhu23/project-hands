@@ -57,9 +57,9 @@ begin
           where email = 'dana.whitfield@example.com') = 1, 'ots';
   assert (select count(*) from auth.users
           where email = 'dana.whitfield@example.com') = 1, 'auth users';
-  assert (select count(*) from auth.identities i
-          join auth.users u on u.id = i.user_id
-          where u.email = 'dana.whitfield@example.com') = 1, 'identities';
+  assert to_regclass('auth.identities') is null or (
+    select count(*) from auth.identities
+    where user_id = '00000000-0000-4000-8000-0000000000a1') = 1, 'identities';
   assert (select array_agg(id order by id) from public.patients)
     = array['P-001', 'P-002', 'P-003'], 'patients';
   assert (select count(*) from public.setup_pins) = 3, 'setup pins';

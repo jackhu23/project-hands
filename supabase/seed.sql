@@ -53,33 +53,52 @@ insert into public.clinics (id, name)
 values ('00000000-0000-4000-8000-0000000000c1', 'Demo Hand Therapy Clinic, Urbana')
 on conflict (id) do update set name = excluded.name;
 
-insert into auth.users (
-  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
-  confirmation_token, recovery_token, email_change, email_change_token_new
-) values (
-  '00000000-0000-0000-0000-000000000000',
-  '00000000-0000-4000-8000-0000000000a1', 'authenticated', 'authenticated',
-  'dana.whitfield@example.com',
-  extensions.crypt('demo-password-2026', extensions.gen_salt('bf')), now(),
-  '{"provider": "email", "providers": ["email"]}', '{}', now(), now(),
-  '', '', '', ''
-)
-on conflict (id) do update set
-  email = excluded.email, encrypted_password = excluded.encrypted_password;
+-- Writes only the columns of `tbl` that exist: the Auth tables differ between the
+-- hosted GoTrue version and the bare image CI uses. Upserts on id.
+create or replace function pg_temp.put(tbl regclass, vals jsonb) returns void
+language plpgsql as $$
+declare
+  cols text;
+  sets text;
+begin
+  select string_agg(quote_ident(attname), ', '),
+         string_agg(format('%1$I = excluded.%1$I', attname), ', ')
+           filter (where attname <> 'id')
+  into cols, sets
+  from pg_attribute
+  where attrelid = tbl and attnum > 0 and not attisdropped
+    and attgenerated = '' and vals ? attname;
+  execute format(
+    'insert into %1$s (%2$s) select %2$s from jsonb_populate_record(null::%1$s, $1)
+     on conflict (id) do update set %3$s', tbl, cols, sets) using vals;
+end;
+$$;
 
-delete from auth.identities where user_id = '00000000-0000-4000-8000-0000000000a1';
-insert into auth.identities (
-  id, provider_id, user_id, identity_data, provider,
-  last_sign_in_at, created_at, updated_at
-) values (
-  '00000000-0000-4000-8000-0000000000a2',
-  '00000000-0000-4000-8000-0000000000a1',
-  '00000000-0000-4000-8000-0000000000a1',
-  '{"sub": "00000000-0000-4000-8000-0000000000a1",
-    "email": "dana.whitfield@example.com", "email_verified": true}',
-  'email', now(), now(), now()
-);
+select pg_temp.put('auth.users', jsonb_build_object(
+  'instance_id', '00000000-0000-0000-0000-000000000000',
+  'id', '00000000-0000-4000-8000-0000000000a1',
+  'aud', 'authenticated', 'role', 'authenticated',
+  'email', 'dana.whitfield@example.com',
+  'encrypted_password', extensions.crypt('demo-password-2026', extensions.gen_salt('bf')),
+  'email_confirmed_at', now(),
+  'raw_app_meta_data', '{"provider": "email", "providers": ["email"]}'::jsonb,
+  'raw_user_meta_data', '{}'::jsonb,
+  'created_at', now(), 'updated_at', now(),
+  -- GoTrue fails to sign in a user whose token columns are null.
+  'confirmation_token', '', 'recovery_token', '', 'email_change', '',
+  'email_change_token_new', ''
+));
+
+select pg_temp.put('auth.identities', jsonb_build_object(
+  'id', '00000000-0000-4000-8000-0000000000a2',
+  'provider_id', '00000000-0000-4000-8000-0000000000a1',
+  'user_id', '00000000-0000-4000-8000-0000000000a1',
+  'identity_data', jsonb_build_object(
+    'sub', '00000000-0000-4000-8000-0000000000a1',
+    'email', 'dana.whitfield@example.com', 'email_verified', true),
+  'provider', 'email',
+  'last_sign_in_at', now(), 'created_at', now(), 'updated_at', now()
+)) where to_regclass('auth.identities') is not null;
 
 insert into public.ots
   (id, auth_user_id, clinic_id, full_name, credentials, phone, email)
