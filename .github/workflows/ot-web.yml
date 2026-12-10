@@ -1,0 +1,51 @@
+name: OT web app
+
+# Builds the OT web app and deploys it to Vercel (ADR 0004): a preview for
+# every pull request, production on every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Same scheme as CI: a new push to a PR cancels its stale deploy; each merge
+# to main deploys in turn.
+concurrency:
+  group: ot-web-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+    steps:
+      - uses: actions/checkout@v5
+      # The Flutter version pinned in .fvmrc, as `fvm flutter` would use.
+      - uses: ./.github/actions/flutter
+      - run: flutter pub get
+      - run: flutter build web --release -t lib/ot_web/main.dart
+      # Pull-request builds from forks get no secrets, so they only build.
+      - id: deploy
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          npx --yes vercel@68.9.0 pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
+          # Vercel can't build Flutter, so the build goes up as prebuilt output
+          # (Build Output API v3). Unknown paths serve index.html, so a deep
+          # link like /patients/P-001/runs survives a reload.
+          rm -rf .vercel/output
+          mkdir -p .vercel/output
+          cp -r build/web .vercel/output/static
+          echo '{"version":3,"routes":[{"handle":"filesystem"},{"src":"/.*","dest":"/index.html"}]}' > .vercel/output/config.json
+          prod=$([ "$VERCEL_ENV" = production ] && echo --prod || true)
+          url=$(npx --yes vercel@68.9.0 deploy --prebuilt $prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "OT web app ($VERCEL_ENV): $url" >> "$GITHUB_STEP_SUMMARY"
