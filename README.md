@@ -89,6 +89,7 @@ There's one hosted Supabase project, used for both development and the demo ([AD
 - **Project URL and publishable key** (formerly the anon key) are public by design, since Row Level Security protects the data. They're committed in [`config/supabase.json`](config/supabase.json). Once the apps have a Supabase client, they'll read them with `--dart-define-from-file=config/supabase.json`.
 - **Access token and database password** are needed to apply migrations and deploy Edge Functions. They're stored as the GitHub secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`, ready for the migrate and deploy workflows that later issues add. To work locally, copy `.env.example` to `.env` (git-ignored) and fill it in: ask the project lead to add you to the Supabase project, then create your own access token under Account → Access Tokens and get the database password from the project lead.
 - **The secret key** (formerly the service role key) bypasses Row Level Security. It's never committed and never put in GitHub secrets. It lives only in Supabase, which gives it to Edge Functions automatically.
+- **The schema** is SQL migrations in [`supabase/migrations/`](supabase/migrations/), reviewed in pull requests like code. CI applies them to an empty Supabase Postgres in Docker and runs [`supabase/tests/schema_test.sql`](supabase/tests/schema_test.sql); `test/cloud_schema_test.dart` checks that the recorded-data tables still mirror the drift tables in `lib/database.dart`, so a change to one needs a migration for the other.
 
 ## Contributing
 
