@@ -8,7 +8,7 @@ import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
 
-import 'history_test.dart' show popBalloon, startRun, tapAndSettle;
+import 'history_test.dart' show popBalloon, tapAndSettle;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -162,7 +162,7 @@ void main() {
       await pairTablet(db);
       await finishDay(db, 1);
       await finishDay(db, 2);
-      await pumpApp(tester, db);
+      await pumpApp(tester, db, const Size(1280, 800), true);
       await settle(tester);
 
       expect(find.text('2-day streak'), findsOneWidget);
@@ -175,7 +175,7 @@ void main() {
       await pairTablet(db);
       await finishDay(db, 0);
       await finishDay(db, 1);
-      await pumpApp(tester, db);
+      await pumpApp(tester, db, const Size(1280, 800), true);
       await settle(tester);
 
       expect(find.text('2-day streak'), findsOneWidget);
@@ -203,7 +203,7 @@ void main() {
       addTearDown(db.close);
       await pairTablet(db);
       await finishDay(db, 1);
-      await pumpApp(tester, db, const Size(1024, 768));
+      await pumpApp(tester, db, const Size(1024, 768), true);
       await settle(tester);
 
       for (final (text, type) in [
@@ -281,7 +281,9 @@ void main() {
       await settle(tester);
       expect(find.bySemanticsLabel('Streak: 1 day'), findsOneWidget);
 
-      await startRun(tester);
+      // The hub now lists the Plan's run above the free setup: start that.
+      await tapAndSettle(tester, find.text('Balloon Touch'));
+      await tapAndSettle(tester, find.text('Start').first);
       await popBalloon(tester);
       await tapAndSettle(tester, find.text("Back to today's plan"));
 
