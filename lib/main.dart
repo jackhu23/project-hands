@@ -89,7 +89,7 @@ class HandsApp extends StatelessWidget {
               backend: backend,
               unpairedByOt: unpairedByOt,
             )
-          : HomeScreen(database: database, patientId: id),
+          : HomeScreen(database: database, backend: backend, patientId: id),
     );
   }
 }
