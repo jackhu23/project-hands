@@ -281,7 +281,7 @@ void main() {
       await settle(tester);
       expect(find.bySemanticsLabel('Streak: 1 day'), findsOneWidget);
 
-      // The Plan shortcut's Start (#65): the one-balloon run.
+      // The hub now lists the Plan's run above the free setup: start that.
       await tapAndSettle(tester, find.text('Balloon Touch'));
       await tapAndSettle(tester, find.text('Start').first);
       await popBalloon(tester);
