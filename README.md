@@ -58,9 +58,15 @@ fvm flutter test
 
 **Anything metric-related** (touch timing, accuracy, Touch Samples) must be tested with a real finger on a physical tablet. Emulators and mouse clicks don't produce realistic touch data.
 
+### Tracing defaults and metrics
+
+The four Difficulty Levels use 80, 68, 54 and 42 logical-pixel corridors. Start and finish use 20 px radii. Resume requires contact inside the corridor within 26 px of the last checkpoint. To complete a path, the Patient crosses the checkpoints in order and reaches Finish. Checkpoints are spaced approximately 24 px apart, with a 15 px tolerance along the path and the full corridor width across it. These are provisional demo settings for OT review.
+
+Completion time includes lift-off gaps and excludes pauses. On-track percentage uses the corridor classification at the start of each measured sample interval and excludes time between Actions and unobserved tails. Mean deviation uses all valid primary samples and is reported in logical pixels. Invalid entry and overlapping touches are retained separately and excluded from those metrics. Only voluntary primary finger or stylus lift-offs before completion count as interruptions.
+
 ### Testing on the other platform
 
-The device smoke test ([`integration_test/smoke_test.dart`](integration_test/smoke_test.dart)) opens the real app, plays one Exercise Run at Level 1, opens it from My progress, and takes a screenshot at each step. Use it to check a branch on the platform you don't have.
+The device smoke test ([`integration_test/smoke_test.dart`](integration_test/smoke_test.dart)) opens the real app, plays Balloon Touch and Tracing at Level 1, reopens each Exercise Run from My progress, and saves screenshots. Use it to check a branch on the platform you don't have.
 
 **In GitHub:** go to Actions → **Device smoke test** → **Run workflow**. Pick the branch and the platform (`android`, `ios` or `both`). It runs on an Android tablet emulator and an iPad simulator. When it finishes, the screenshots are under the run's **Artifacts** (`screenshots-android`, `screenshots-ios`). If one platform fails, the other still runs. It only runs when started this way, never on pull requests or pushes.
 

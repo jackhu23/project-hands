@@ -6,6 +6,7 @@ import 'balloon_touch/hub_screen.dart';
 import 'database.dart';
 import 'theme.dart';
 import 'therapist_screen.dart';
+import 'tracing/hub_screen.dart';
 import 'widgets/line_icon.dart';
 
 // Red line icons from the Home mockup (docs/design/reference_mockups).
@@ -49,11 +50,16 @@ class HomeScreen extends StatelessWidget {
           () => BalloonTouchHub(database: database, patientId: patientId),
         ),
       ),
-      const _ExerciseCard(
+      _ExerciseCard(
         icon: _tracingIcon,
-        eyebrow: 'COMING SOON',
+        eyebrow: 'READY WHEN YOU ARE',
         title: 'Tracing',
         body: 'Follow the path with your finger or stylus.',
+        cta: 'Go',
+        onTap: () => _open(
+          context,
+          () => TracingHub(database: database, patientId: patientId),
+        ),
       ),
       const _ExerciseCard(
         icon: _newIcon,

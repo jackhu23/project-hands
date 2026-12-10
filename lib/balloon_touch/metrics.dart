@@ -174,14 +174,14 @@ RunSummary summarizeRun(RunRecord r, Iterable<RunRecord> runs) {
   final counts = countOutcomes(r.actions);
   final byNumber = {for (final t in r.trials) t.number: t};
   final trials = <SummaryTrial>[
-    for (var n = 1; n <= run.balloonCount; n++)
+    for (var n = 1; n <= run.balloonCount!; n++)
       if (byNumber[n] case final t?)
         (
           number: n,
           zone: t.zone,
           position: Offset(
-            t.centerX / run.areaWidth,
-            t.centerY / run.areaHeight,
+            t.centerX! / run.areaWidth,
+            t.centerY! / run.areaHeight,
           ),
           reactionTime: reactionTime(r, t),
           misses: countOutcomes(_actionsOf(r, t)).misses,

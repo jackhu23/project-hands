@@ -1,13 +1,14 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' show Text;
+import 'package:flutter/widgets.dart' show Navigator, Text, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/main.dart' as app;
+import 'package:hands/tracing/path_geometry.dart';
 import 'package:integration_test/integration_test.dart';
 
 /// Device smoke test: launches the real app on an emulator or simulator and
-/// plays one Exercise Run the way a Patient would, saving a screenshot per
-/// step. Run it with `flutter drive` (see README, "Testing on the other
+/// plays both exercises the way a Patient would, saving screenshots along
+/// the way. Run it with `flutter drive` (see README, "Testing on the other
 /// platform"); the device's own database is used, so it may hold earlier runs.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -50,7 +51,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('a Patient plays a run and finds it in My progress', (
+  testWidgets('a Patient plays both exercises and finds each in My progress', (
     tester,
   ) async {
     await app.main();
@@ -108,5 +109,36 @@ void main() {
     await waitFor(tester, find.text(runTime));
     await tester.pump(const Duration(seconds: 1));
     await screenshot(tester, 'run-summary-from-my-progress');
+
+    Navigator.of(tester.element(find.text(runTime)))
+        .popUntil((route) => route.isFirst);
+    await tapWhenShown(tester, find.text('Tracing').hitTestable());
+    await tapWhenShown(tester, find.text('Level 1').hitTestable());
+    await tapWhenShown(tester, find.text('Start').hitTestable());
+    final surface = find.byKey(const ValueKey('tracing-play-area'));
+    await waitFor(tester, surface);
+    await screenshot(tester, 'tracing-run');
+
+    final area = tester.getRect(surface);
+    final path = TracePath.forTrial(1, 1, area.size);
+    final gesture = await tester.startGesture(area.topLeft + path.start);
+    const interval = Duration(milliseconds: 25);
+    var stamp = Duration.zero;
+    for (final p in path.checkpoints.skip(1)) {
+      stamp += interval;
+      await tester.pump(interval);
+      await gesture.moveTo(area.topLeft + p, timeStamp: stamp);
+    }
+    await gesture.up(timeStamp: stamp + interval);
+
+    await waitFor(tester, find.text('Well done!'));
+    expect(find.text('100%'), findsOneWidget);
+    await screenshot(tester, 'tracing-summary');
+    await tapWhenShown(tester, find.text('Back to Tracing').hitTestable());
+    await tapWhenShown(tester, find.text('My progress').hitTestable());
+    final played = find.text('Level 1 · Completed · 1 of 1 paths');
+    await tapWhenShown(tester, played.hitTestable());
+    await waitFor(tester, find.text('Path 1 · Completed'));
+    await screenshot(tester, 'tracing-summary-from-my-progress');
   });
 }

@@ -181,20 +181,38 @@ void main() {
     expect(session.unsavedActions, hasLength(1));
   });
 
-  test('a version 1 database is rebuilt on upgrade', () async {
-    final db = HandsDatabase(
-      NativeDatabase.memory(
-        setup: (raw) => raw
-          ..execute('CREATE TABLE exercise_runs (id TEXT NOT NULL PRIMARY KEY)')
-          ..execute('PRAGMA user_version = 1'),
-      ),
-    );
-    addTearDown(db.close);
+  for (final version in [1, 2]) {
+    test('version $version migration preserves existing history', () async {
+      final db = HandsDatabase(
+        NativeDatabase.memory(
+          setup: (raw) => raw.execute(_legacyDatabase(version)),
+        ),
+      );
+      addTearDown(db.close);
 
-    await db.saveSession(playedSession(await db.launch())..stop());
+      expect(await db.launch(), 'legacy-patient');
+      final prior = (await db.runs()).single;
+      expect(prior.run.id, 'legacy-run');
+      expect(prior.run.balloonCount, 1);
+      expect(prior.run.difficultyLevel, version == 2 ? 3 : 1);
+      expect(prior.trials.single.id, 'legacy-trial');
+      expect(prior.trials.single.centerX, 250);
+      expect(prior.trials.single.zone, version == 2 ? 2 : null);
+      expect(prior.trials.single.status, TrialStatus.completed);
+      expect(prior.run.requestedPaths, isNull);
+      if (version == 2) {
+        expect(prior.actions.single.outcome, ActionOutcome.pop);
+        expect(prior.pauses.single.number, 1);
+        final sample = (await db.orderedTouchSamples(prior.run.id)).single;
+        expect(sample.pressure, .4);
+        expect(sample.x, 250);
+      }
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
 
-    expect(await db.runs(), hasLength(1));
-  });
+      await db.saveSession(playedSession(await db.launch())..stop());
+      expect(await db.runs(), hasLength(2));
+    });
+  }
 
   test('clearAll deletes every row, including the Patient', () async {
     final db = openTestDatabase();
@@ -208,3 +226,58 @@ void main() {
     expect(await db.select(db.trials).get(), isEmpty);
   });
 }
+
+// The shipped table layouts before Tracing, including their original
+// NOT NULL constraints and a linked history. Version 1 lacked raw input.
+String _legacyDatabase(int version) =>
+    '''
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE patients (id TEXT NOT NULL PRIMARY KEY, created_at TEXT NOT NULL);
+  CREATE TABLE sessions (
+    id TEXT NOT NULL PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id),
+    started_at TEXT NOT NULL, ended_at TEXT
+  );
+  CREATE TABLE exercise_runs (
+    id TEXT NOT NULL PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
+    exercise TEXT NOT NULL, ${version == 2 ? 'difficulty_level INTEGER NOT NULL,' : ''}
+    balloon_count INTEGER NOT NULL, area_width REAL NOT NULL, area_height REAL NOT NULL,
+    started_at TEXT NOT NULL, ended_at TEXT, outcome TEXT
+  );
+  CREATE TABLE trials (
+    id TEXT NOT NULL PRIMARY KEY, exercise_run_id TEXT NOT NULL REFERENCES exercise_runs(id),
+    number INTEGER NOT NULL, center_x REAL NOT NULL, center_y REAL NOT NULL,
+    body_width REAL NOT NULL, body_height REAL NOT NULL,
+    ${version == 2 ? 'zone INTEGER NOT NULL,' : ''}
+    presented_at TEXT NOT NULL, completed_at TEXT, status TEXT NOT NULL
+  );
+  INSERT INTO patients VALUES ('legacy-patient', '2026-11-20 12:00:00');
+  INSERT INTO sessions VALUES ('legacy-session', 'legacy-patient', '2026-11-20 12:00:00', '2026-11-20 12:01:00');
+  INSERT INTO exercise_runs VALUES ('legacy-run', 'legacy-session', 'Balloon Touch',
+    ${version == 2 ? '3,' : ''} 1, 1000, 600, '2026-11-20 12:00:00', '2026-11-20 12:01:00', 'completed');
+  INSERT INTO trials VALUES ('legacy-trial', 'legacy-run', 1, 250, 300, 120, 150,
+    ${version == 2 ? '2,' : ''} '2026-11-20 12:00:00', '2026-11-20 12:01:00', 'completed');
+  ${version == 2 ? _legacyTouchHistory : ''}
+  PRAGMA user_version = $version;
+''';
+
+const _legacyTouchHistory = '''
+  CREATE TABLE pauses (
+    exercise_run_id TEXT NOT NULL REFERENCES exercise_runs(id), number INTEGER NOT NULL,
+    paused_at TEXT NOT NULL, resumed_at TEXT, PRIMARY KEY (exercise_run_id, number)
+  );
+  CREATE TABLE actions (
+    id TEXT NOT NULL PRIMARY KEY, trial_id TEXT NOT NULL REFERENCES trials(id),
+    touchdown_at TEXT NOT NULL, lift_off_at TEXT NOT NULL, outcome TEXT NOT NULL
+  );
+  CREATE TABLE touch_samples (
+    action_id TEXT NOT NULL REFERENCES actions(id), sequence INTEGER NOT NULL,
+    time TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL,
+    pressure REAL NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (action_id, sequence)
+  );
+  INSERT INTO pauses VALUES ('legacy-run', 1, '2026-11-20 12:00:10', '2026-11-20 12:00:20');
+  INSERT INTO actions VALUES ('legacy-action', 'legacy-trial',
+    '2026-11-20 12:00:59', '2026-11-20 12:01:00', 'pop');
+  INSERT INTO touch_samples VALUES (
+    'legacy-action', 0, '2026-11-20 12:00:59', 250, 300, 0.4, 'finger'
+  );
+''';

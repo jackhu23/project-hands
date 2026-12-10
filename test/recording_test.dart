@@ -76,7 +76,7 @@ Future<List<TouchSampleRow>> samplesOf(HandsDatabase db, String actionId) =>
         .get();
 
 Future<List<ActionOutcome>> outcomes(HandsDatabase db) async =>
-    (await actionsOf(db)).map((a) => a.outcome).toList();
+    (await actionsOf(db)).map((a) => a.outcome!).toList();
 
 void main() {
   testWidgets('a pop records one Pop with a Touch Sample per pointer event', (
@@ -128,7 +128,7 @@ void main() {
 
     final actions = await actionsOf(db);
     expect(
-      actions.map((a) => a.outcome),
+      actions.map((a) => a.outcome!),
       unorderedEquals([
         ActionOutcome.miss,
         ActionOutcome.miss,

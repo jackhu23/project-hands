@@ -582,9 +582,42 @@ class $ExerciseRunsTable extends ExerciseRuns
   late final GeneratedColumn<int> balloonCount = GeneratedColumn<int>(
     'balloon_count',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _requestedPathsMeta = const VerificationMeta(
+    'requestedPaths',
+  );
+  @override
+  late final GeneratedColumn<int> requestedPaths = GeneratedColumn<int>(
+    'requested_paths',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _attemptedPathsMeta = const VerificationMeta(
+    'attemptedPaths',
+  );
+  @override
+  late final GeneratedColumn<int> attemptedPaths = GeneratedColumn<int>(
+    'attempted_paths',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _completedPathsMeta = const VerificationMeta(
+    'completedPaths',
+  );
+  @override
+  late final GeneratedColumn<int> completedPaths = GeneratedColumn<int>(
+    'completed_paths',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _areaWidthMeta = const VerificationMeta(
     'areaWidth',
@@ -646,6 +679,9 @@ class $ExerciseRunsTable extends ExerciseRuns
     exercise,
     difficultyLevel,
     balloonCount,
+    requestedPaths,
+    attemptedPaths,
+    completedPaths,
     areaWidth,
     areaHeight,
     startedAt,
@@ -704,8 +740,33 @@ class $ExerciseRunsTable extends ExerciseRuns
           _balloonCountMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_balloonCountMeta);
+    }
+    if (data.containsKey('requested_paths')) {
+      context.handle(
+        _requestedPathsMeta,
+        requestedPaths.isAcceptableOrUnknown(
+          data['requested_paths']!,
+          _requestedPathsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('attempted_paths')) {
+      context.handle(
+        _attemptedPathsMeta,
+        attemptedPaths.isAcceptableOrUnknown(
+          data['attempted_paths']!,
+          _attemptedPathsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('completed_paths')) {
+      context.handle(
+        _completedPathsMeta,
+        completedPaths.isAcceptableOrUnknown(
+          data['completed_paths']!,
+          _completedPathsMeta,
+        ),
+      );
     }
     if (data.containsKey('area_width')) {
       context.handle(
@@ -765,7 +826,19 @@ class $ExerciseRunsTable extends ExerciseRuns
       balloonCount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}balloon_count'],
-      )!,
+      ),
+      requestedPaths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}requested_paths'],
+      ),
+      attemptedPaths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempted_paths'],
+      ),
+      completedPaths: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}completed_paths'],
+      ),
       areaWidth: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}area_width'],
@@ -807,7 +880,10 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
   final String sessionId;
   final String exercise;
   final int difficultyLevel;
-  final int balloonCount;
+  final int? balloonCount;
+  final int? requestedPaths;
+  final int? attemptedPaths;
+  final int? completedPaths;
 
   /// The play area in logical pixels; Trial positions are relative to its
   /// top-left.
@@ -823,7 +899,10 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     required this.sessionId,
     required this.exercise,
     required this.difficultyLevel,
-    required this.balloonCount,
+    this.balloonCount,
+    this.requestedPaths,
+    this.attemptedPaths,
+    this.completedPaths,
     required this.areaWidth,
     required this.areaHeight,
     required this.startedAt,
@@ -837,7 +916,18 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     map['session_id'] = Variable<String>(sessionId);
     map['exercise'] = Variable<String>(exercise);
     map['difficulty_level'] = Variable<int>(difficultyLevel);
-    map['balloon_count'] = Variable<int>(balloonCount);
+    if (!nullToAbsent || balloonCount != null) {
+      map['balloon_count'] = Variable<int>(balloonCount);
+    }
+    if (!nullToAbsent || requestedPaths != null) {
+      map['requested_paths'] = Variable<int>(requestedPaths);
+    }
+    if (!nullToAbsent || attemptedPaths != null) {
+      map['attempted_paths'] = Variable<int>(attemptedPaths);
+    }
+    if (!nullToAbsent || completedPaths != null) {
+      map['completed_paths'] = Variable<int>(completedPaths);
+    }
     map['area_width'] = Variable<double>(areaWidth);
     map['area_height'] = Variable<double>(areaHeight);
     map['started_at'] = Variable<DateTime>(startedAt);
@@ -858,7 +948,18 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       sessionId: Value(sessionId),
       exercise: Value(exercise),
       difficultyLevel: Value(difficultyLevel),
-      balloonCount: Value(balloonCount),
+      balloonCount: balloonCount == null && nullToAbsent
+          ? const Value.absent()
+          : Value(balloonCount),
+      requestedPaths: requestedPaths == null && nullToAbsent
+          ? const Value.absent()
+          : Value(requestedPaths),
+      attemptedPaths: attemptedPaths == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attemptedPaths),
+      completedPaths: completedPaths == null && nullToAbsent
+          ? const Value.absent()
+          : Value(completedPaths),
       areaWidth: Value(areaWidth),
       areaHeight: Value(areaHeight),
       startedAt: Value(startedAt),
@@ -881,7 +982,10 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       sessionId: serializer.fromJson<String>(json['sessionId']),
       exercise: serializer.fromJson<String>(json['exercise']),
       difficultyLevel: serializer.fromJson<int>(json['difficultyLevel']),
-      balloonCount: serializer.fromJson<int>(json['balloonCount']),
+      balloonCount: serializer.fromJson<int?>(json['balloonCount']),
+      requestedPaths: serializer.fromJson<int?>(json['requestedPaths']),
+      attemptedPaths: serializer.fromJson<int?>(json['attemptedPaths']),
+      completedPaths: serializer.fromJson<int?>(json['completedPaths']),
       areaWidth: serializer.fromJson<double>(json['areaWidth']),
       areaHeight: serializer.fromJson<double>(json['areaHeight']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
@@ -899,7 +1003,10 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       'sessionId': serializer.toJson<String>(sessionId),
       'exercise': serializer.toJson<String>(exercise),
       'difficultyLevel': serializer.toJson<int>(difficultyLevel),
-      'balloonCount': serializer.toJson<int>(balloonCount),
+      'balloonCount': serializer.toJson<int?>(balloonCount),
+      'requestedPaths': serializer.toJson<int?>(requestedPaths),
+      'attemptedPaths': serializer.toJson<int?>(attemptedPaths),
+      'completedPaths': serializer.toJson<int?>(completedPaths),
       'areaWidth': serializer.toJson<double>(areaWidth),
       'areaHeight': serializer.toJson<double>(areaHeight),
       'startedAt': serializer.toJson<DateTime>(startedAt),
@@ -915,7 +1022,10 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     String? sessionId,
     String? exercise,
     int? difficultyLevel,
-    int? balloonCount,
+    Value<int?> balloonCount = const Value.absent(),
+    Value<int?> requestedPaths = const Value.absent(),
+    Value<int?> attemptedPaths = const Value.absent(),
+    Value<int?> completedPaths = const Value.absent(),
     double? areaWidth,
     double? areaHeight,
     DateTime? startedAt,
@@ -926,7 +1036,16 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     sessionId: sessionId ?? this.sessionId,
     exercise: exercise ?? this.exercise,
     difficultyLevel: difficultyLevel ?? this.difficultyLevel,
-    balloonCount: balloonCount ?? this.balloonCount,
+    balloonCount: balloonCount.present ? balloonCount.value : this.balloonCount,
+    requestedPaths: requestedPaths.present
+        ? requestedPaths.value
+        : this.requestedPaths,
+    attemptedPaths: attemptedPaths.present
+        ? attemptedPaths.value
+        : this.attemptedPaths,
+    completedPaths: completedPaths.present
+        ? completedPaths.value
+        : this.completedPaths,
     areaWidth: areaWidth ?? this.areaWidth,
     areaHeight: areaHeight ?? this.areaHeight,
     startedAt: startedAt ?? this.startedAt,
@@ -944,6 +1063,15 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
       balloonCount: data.balloonCount.present
           ? data.balloonCount.value
           : this.balloonCount,
+      requestedPaths: data.requestedPaths.present
+          ? data.requestedPaths.value
+          : this.requestedPaths,
+      attemptedPaths: data.attemptedPaths.present
+          ? data.attemptedPaths.value
+          : this.attemptedPaths,
+      completedPaths: data.completedPaths.present
+          ? data.completedPaths.value
+          : this.completedPaths,
       areaWidth: data.areaWidth.present ? data.areaWidth.value : this.areaWidth,
       areaHeight: data.areaHeight.present
           ? data.areaHeight.value
@@ -962,6 +1090,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
           ..write('exercise: $exercise, ')
           ..write('difficultyLevel: $difficultyLevel, ')
           ..write('balloonCount: $balloonCount, ')
+          ..write('requestedPaths: $requestedPaths, ')
+          ..write('attemptedPaths: $attemptedPaths, ')
+          ..write('completedPaths: $completedPaths, ')
           ..write('areaWidth: $areaWidth, ')
           ..write('areaHeight: $areaHeight, ')
           ..write('startedAt: $startedAt, ')
@@ -978,6 +1109,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
     exercise,
     difficultyLevel,
     balloonCount,
+    requestedPaths,
+    attemptedPaths,
+    completedPaths,
     areaWidth,
     areaHeight,
     startedAt,
@@ -993,6 +1127,9 @@ class ExerciseRunRow extends DataClass implements Insertable<ExerciseRunRow> {
           other.exercise == this.exercise &&
           other.difficultyLevel == this.difficultyLevel &&
           other.balloonCount == this.balloonCount &&
+          other.requestedPaths == this.requestedPaths &&
+          other.attemptedPaths == this.attemptedPaths &&
+          other.completedPaths == this.completedPaths &&
           other.areaWidth == this.areaWidth &&
           other.areaHeight == this.areaHeight &&
           other.startedAt == this.startedAt &&
@@ -1005,7 +1142,10 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
   final Value<String> sessionId;
   final Value<String> exercise;
   final Value<int> difficultyLevel;
-  final Value<int> balloonCount;
+  final Value<int?> balloonCount;
+  final Value<int?> requestedPaths;
+  final Value<int?> attemptedPaths;
+  final Value<int?> completedPaths;
   final Value<double> areaWidth;
   final Value<double> areaHeight;
   final Value<DateTime> startedAt;
@@ -1018,6 +1158,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     this.exercise = const Value.absent(),
     this.difficultyLevel = const Value.absent(),
     this.balloonCount = const Value.absent(),
+    this.requestedPaths = const Value.absent(),
+    this.attemptedPaths = const Value.absent(),
+    this.completedPaths = const Value.absent(),
     this.areaWidth = const Value.absent(),
     this.areaHeight = const Value.absent(),
     this.startedAt = const Value.absent(),
@@ -1030,7 +1173,10 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     required String sessionId,
     required String exercise,
     required int difficultyLevel,
-    required int balloonCount,
+    this.balloonCount = const Value.absent(),
+    this.requestedPaths = const Value.absent(),
+    this.attemptedPaths = const Value.absent(),
+    this.completedPaths = const Value.absent(),
     required double areaWidth,
     required double areaHeight,
     required DateTime startedAt,
@@ -1041,7 +1187,6 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
        sessionId = Value(sessionId),
        exercise = Value(exercise),
        difficultyLevel = Value(difficultyLevel),
-       balloonCount = Value(balloonCount),
        areaWidth = Value(areaWidth),
        areaHeight = Value(areaHeight),
        startedAt = Value(startedAt);
@@ -1051,6 +1196,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     Expression<String>? exercise,
     Expression<int>? difficultyLevel,
     Expression<int>? balloonCount,
+    Expression<int>? requestedPaths,
+    Expression<int>? attemptedPaths,
+    Expression<int>? completedPaths,
     Expression<double>? areaWidth,
     Expression<double>? areaHeight,
     Expression<DateTime>? startedAt,
@@ -1064,6 +1212,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
       if (exercise != null) 'exercise': exercise,
       if (difficultyLevel != null) 'difficulty_level': difficultyLevel,
       if (balloonCount != null) 'balloon_count': balloonCount,
+      if (requestedPaths != null) 'requested_paths': requestedPaths,
+      if (attemptedPaths != null) 'attempted_paths': attemptedPaths,
+      if (completedPaths != null) 'completed_paths': completedPaths,
       if (areaWidth != null) 'area_width': areaWidth,
       if (areaHeight != null) 'area_height': areaHeight,
       if (startedAt != null) 'started_at': startedAt,
@@ -1078,7 +1229,10 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     Value<String>? sessionId,
     Value<String>? exercise,
     Value<int>? difficultyLevel,
-    Value<int>? balloonCount,
+    Value<int?>? balloonCount,
+    Value<int?>? requestedPaths,
+    Value<int?>? attemptedPaths,
+    Value<int?>? completedPaths,
     Value<double>? areaWidth,
     Value<double>? areaHeight,
     Value<DateTime>? startedAt,
@@ -1092,6 +1246,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
       exercise: exercise ?? this.exercise,
       difficultyLevel: difficultyLevel ?? this.difficultyLevel,
       balloonCount: balloonCount ?? this.balloonCount,
+      requestedPaths: requestedPaths ?? this.requestedPaths,
+      attemptedPaths: attemptedPaths ?? this.attemptedPaths,
+      completedPaths: completedPaths ?? this.completedPaths,
       areaWidth: areaWidth ?? this.areaWidth,
       areaHeight: areaHeight ?? this.areaHeight,
       startedAt: startedAt ?? this.startedAt,
@@ -1118,6 +1275,15 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
     }
     if (balloonCount.present) {
       map['balloon_count'] = Variable<int>(balloonCount.value);
+    }
+    if (requestedPaths.present) {
+      map['requested_paths'] = Variable<int>(requestedPaths.value);
+    }
+    if (attemptedPaths.present) {
+      map['attempted_paths'] = Variable<int>(attemptedPaths.value);
+    }
+    if (completedPaths.present) {
+      map['completed_paths'] = Variable<int>(completedPaths.value);
     }
     if (areaWidth.present) {
       map['area_width'] = Variable<double>(areaWidth.value);
@@ -1150,6 +1316,9 @@ class ExerciseRunsCompanion extends UpdateCompanion<ExerciseRunRow> {
           ..write('exercise: $exercise, ')
           ..write('difficultyLevel: $difficultyLevel, ')
           ..write('balloonCount: $balloonCount, ')
+          ..write('requestedPaths: $requestedPaths, ')
+          ..write('attemptedPaths: $attemptedPaths, ')
+          ..write('completedPaths: $completedPaths, ')
           ..write('areaWidth: $areaWidth, ')
           ..write('areaHeight: $areaHeight, ')
           ..write('startedAt: $startedAt, ')
@@ -1205,9 +1374,9 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
   late final GeneratedColumn<double> centerX = GeneratedColumn<double>(
     'center_x',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _centerYMeta = const VerificationMeta(
     'centerY',
@@ -1216,9 +1385,9 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
   late final GeneratedColumn<double> centerY = GeneratedColumn<double>(
     'center_y',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _bodyWidthMeta = const VerificationMeta(
     'bodyWidth',
@@ -1227,9 +1396,9 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
   late final GeneratedColumn<double> bodyWidth = GeneratedColumn<double>(
     'body_width',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _bodyHeightMeta = const VerificationMeta(
     'bodyHeight',
@@ -1238,18 +1407,52 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
   late final GeneratedColumn<double> bodyHeight = GeneratedColumn<double>(
     'body_height',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _zoneMeta = const VerificationMeta('zone');
   @override
   late final GeneratedColumn<int> zone = GeneratedColumn<int>(
     'zone',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _traceGeometryMeta = const VerificationMeta(
+    'traceGeometry',
+  );
+  @override
+  late final GeneratedColumn<String> traceGeometry = GeneratedColumn<String>(
+    'trace_geometry',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _firstTracingAtMeta = const VerificationMeta(
+    'firstTracingAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> firstTracingAt =
+      GeneratedColumn<DateTime>(
+        'first_tracing_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _traceCoverageMeta = const VerificationMeta(
+    'traceCoverage',
+  );
+  @override
+  late final GeneratedColumn<double> traceCoverage = GeneratedColumn<double>(
+    'trace_coverage',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _presentedAtMeta = const VerificationMeta(
     'presentedAt',
@@ -1292,6 +1495,9 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
     bodyWidth,
     bodyHeight,
     zone,
+    traceGeometry,
+    firstTracingAt,
+    traceCoverage,
     presentedAt,
     completedAt,
     status,
@@ -1337,40 +1543,57 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
         _centerXMeta,
         centerX.isAcceptableOrUnknown(data['center_x']!, _centerXMeta),
       );
-    } else if (isInserting) {
-      context.missing(_centerXMeta);
     }
     if (data.containsKey('center_y')) {
       context.handle(
         _centerYMeta,
         centerY.isAcceptableOrUnknown(data['center_y']!, _centerYMeta),
       );
-    } else if (isInserting) {
-      context.missing(_centerYMeta);
     }
     if (data.containsKey('body_width')) {
       context.handle(
         _bodyWidthMeta,
         bodyWidth.isAcceptableOrUnknown(data['body_width']!, _bodyWidthMeta),
       );
-    } else if (isInserting) {
-      context.missing(_bodyWidthMeta);
     }
     if (data.containsKey('body_height')) {
       context.handle(
         _bodyHeightMeta,
         bodyHeight.isAcceptableOrUnknown(data['body_height']!, _bodyHeightMeta),
       );
-    } else if (isInserting) {
-      context.missing(_bodyHeightMeta);
     }
     if (data.containsKey('zone')) {
       context.handle(
         _zoneMeta,
         zone.isAcceptableOrUnknown(data['zone']!, _zoneMeta),
       );
-    } else if (isInserting) {
-      context.missing(_zoneMeta);
+    }
+    if (data.containsKey('trace_geometry')) {
+      context.handle(
+        _traceGeometryMeta,
+        traceGeometry.isAcceptableOrUnknown(
+          data['trace_geometry']!,
+          _traceGeometryMeta,
+        ),
+      );
+    }
+    if (data.containsKey('first_tracing_at')) {
+      context.handle(
+        _firstTracingAtMeta,
+        firstTracingAt.isAcceptableOrUnknown(
+          data['first_tracing_at']!,
+          _firstTracingAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('trace_coverage')) {
+      context.handle(
+        _traceCoverageMeta,
+        traceCoverage.isAcceptableOrUnknown(
+          data['trace_coverage']!,
+          _traceCoverageMeta,
+        ),
+      );
     }
     if (data.containsKey('presented_at')) {
       context.handle(
@@ -1416,23 +1639,35 @@ class $TrialsTable extends Trials with TableInfo<$TrialsTable, TrialRow> {
       centerX: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}center_x'],
-      )!,
+      ),
       centerY: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}center_y'],
-      )!,
+      ),
       bodyWidth: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}body_width'],
-      )!,
+      ),
       bodyHeight: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}body_height'],
-      )!,
+      ),
       zone: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}zone'],
-      )!,
+      ),
+      traceGeometry: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}trace_geometry'],
+      ),
+      firstTracingAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}first_tracing_at'],
+      ),
+      traceCoverage: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}trace_coverage'],
+      ),
       presentedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}presented_at'],
@@ -1463,11 +1698,14 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
   final String id;
   final String exerciseRunId;
   final int number;
-  final double centerX;
-  final double centerY;
-  final double bodyWidth;
-  final double bodyHeight;
-  final int zone;
+  final double? centerX;
+  final double? centerY;
+  final double? bodyWidth;
+  final double? bodyHeight;
+  final int? zone;
+  final String? traceGeometry;
+  final DateTime? firstTracingAt;
+  final double? traceCoverage;
   final DateTime presentedAt;
   final DateTime? completedAt;
   final TrialStatus status;
@@ -1475,11 +1713,14 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
     required this.id,
     required this.exerciseRunId,
     required this.number,
-    required this.centerX,
-    required this.centerY,
-    required this.bodyWidth,
-    required this.bodyHeight,
-    required this.zone,
+    this.centerX,
+    this.centerY,
+    this.bodyWidth,
+    this.bodyHeight,
+    this.zone,
+    this.traceGeometry,
+    this.firstTracingAt,
+    this.traceCoverage,
     required this.presentedAt,
     this.completedAt,
     required this.status,
@@ -1490,11 +1731,30 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
     map['id'] = Variable<String>(id);
     map['exercise_run_id'] = Variable<String>(exerciseRunId);
     map['number'] = Variable<int>(number);
-    map['center_x'] = Variable<double>(centerX);
-    map['center_y'] = Variable<double>(centerY);
-    map['body_width'] = Variable<double>(bodyWidth);
-    map['body_height'] = Variable<double>(bodyHeight);
-    map['zone'] = Variable<int>(zone);
+    if (!nullToAbsent || centerX != null) {
+      map['center_x'] = Variable<double>(centerX);
+    }
+    if (!nullToAbsent || centerY != null) {
+      map['center_y'] = Variable<double>(centerY);
+    }
+    if (!nullToAbsent || bodyWidth != null) {
+      map['body_width'] = Variable<double>(bodyWidth);
+    }
+    if (!nullToAbsent || bodyHeight != null) {
+      map['body_height'] = Variable<double>(bodyHeight);
+    }
+    if (!nullToAbsent || zone != null) {
+      map['zone'] = Variable<int>(zone);
+    }
+    if (!nullToAbsent || traceGeometry != null) {
+      map['trace_geometry'] = Variable<String>(traceGeometry);
+    }
+    if (!nullToAbsent || firstTracingAt != null) {
+      map['first_tracing_at'] = Variable<DateTime>(firstTracingAt);
+    }
+    if (!nullToAbsent || traceCoverage != null) {
+      map['trace_coverage'] = Variable<double>(traceCoverage);
+    }
     map['presented_at'] = Variable<DateTime>(presentedAt);
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
@@ -1512,11 +1772,28 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
       id: Value(id),
       exerciseRunId: Value(exerciseRunId),
       number: Value(number),
-      centerX: Value(centerX),
-      centerY: Value(centerY),
-      bodyWidth: Value(bodyWidth),
-      bodyHeight: Value(bodyHeight),
-      zone: Value(zone),
+      centerX: centerX == null && nullToAbsent
+          ? const Value.absent()
+          : Value(centerX),
+      centerY: centerY == null && nullToAbsent
+          ? const Value.absent()
+          : Value(centerY),
+      bodyWidth: bodyWidth == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyWidth),
+      bodyHeight: bodyHeight == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyHeight),
+      zone: zone == null && nullToAbsent ? const Value.absent() : Value(zone),
+      traceGeometry: traceGeometry == null && nullToAbsent
+          ? const Value.absent()
+          : Value(traceGeometry),
+      firstTracingAt: firstTracingAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firstTracingAt),
+      traceCoverage: traceCoverage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(traceCoverage),
       presentedAt: Value(presentedAt),
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1534,11 +1811,14 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
       id: serializer.fromJson<String>(json['id']),
       exerciseRunId: serializer.fromJson<String>(json['exerciseRunId']),
       number: serializer.fromJson<int>(json['number']),
-      centerX: serializer.fromJson<double>(json['centerX']),
-      centerY: serializer.fromJson<double>(json['centerY']),
-      bodyWidth: serializer.fromJson<double>(json['bodyWidth']),
-      bodyHeight: serializer.fromJson<double>(json['bodyHeight']),
-      zone: serializer.fromJson<int>(json['zone']),
+      centerX: serializer.fromJson<double?>(json['centerX']),
+      centerY: serializer.fromJson<double?>(json['centerY']),
+      bodyWidth: serializer.fromJson<double?>(json['bodyWidth']),
+      bodyHeight: serializer.fromJson<double?>(json['bodyHeight']),
+      zone: serializer.fromJson<int?>(json['zone']),
+      traceGeometry: serializer.fromJson<String?>(json['traceGeometry']),
+      firstTracingAt: serializer.fromJson<DateTime?>(json['firstTracingAt']),
+      traceCoverage: serializer.fromJson<double?>(json['traceCoverage']),
       presentedAt: serializer.fromJson<DateTime>(json['presentedAt']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       status: $TrialsTable.$converterstatus.fromJson(
@@ -1553,11 +1833,14 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
       'id': serializer.toJson<String>(id),
       'exerciseRunId': serializer.toJson<String>(exerciseRunId),
       'number': serializer.toJson<int>(number),
-      'centerX': serializer.toJson<double>(centerX),
-      'centerY': serializer.toJson<double>(centerY),
-      'bodyWidth': serializer.toJson<double>(bodyWidth),
-      'bodyHeight': serializer.toJson<double>(bodyHeight),
-      'zone': serializer.toJson<int>(zone),
+      'centerX': serializer.toJson<double?>(centerX),
+      'centerY': serializer.toJson<double?>(centerY),
+      'bodyWidth': serializer.toJson<double?>(bodyWidth),
+      'bodyHeight': serializer.toJson<double?>(bodyHeight),
+      'zone': serializer.toJson<int?>(zone),
+      'traceGeometry': serializer.toJson<String?>(traceGeometry),
+      'firstTracingAt': serializer.toJson<DateTime?>(firstTracingAt),
+      'traceCoverage': serializer.toJson<double?>(traceCoverage),
       'presentedAt': serializer.toJson<DateTime>(presentedAt),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
       'status': serializer.toJson<String>(
@@ -1570,11 +1853,14 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
     String? id,
     String? exerciseRunId,
     int? number,
-    double? centerX,
-    double? centerY,
-    double? bodyWidth,
-    double? bodyHeight,
-    int? zone,
+    Value<double?> centerX = const Value.absent(),
+    Value<double?> centerY = const Value.absent(),
+    Value<double?> bodyWidth = const Value.absent(),
+    Value<double?> bodyHeight = const Value.absent(),
+    Value<int?> zone = const Value.absent(),
+    Value<String?> traceGeometry = const Value.absent(),
+    Value<DateTime?> firstTracingAt = const Value.absent(),
+    Value<double?> traceCoverage = const Value.absent(),
     DateTime? presentedAt,
     Value<DateTime?> completedAt = const Value.absent(),
     TrialStatus? status,
@@ -1582,11 +1868,20 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
     id: id ?? this.id,
     exerciseRunId: exerciseRunId ?? this.exerciseRunId,
     number: number ?? this.number,
-    centerX: centerX ?? this.centerX,
-    centerY: centerY ?? this.centerY,
-    bodyWidth: bodyWidth ?? this.bodyWidth,
-    bodyHeight: bodyHeight ?? this.bodyHeight,
-    zone: zone ?? this.zone,
+    centerX: centerX.present ? centerX.value : this.centerX,
+    centerY: centerY.present ? centerY.value : this.centerY,
+    bodyWidth: bodyWidth.present ? bodyWidth.value : this.bodyWidth,
+    bodyHeight: bodyHeight.present ? bodyHeight.value : this.bodyHeight,
+    zone: zone.present ? zone.value : this.zone,
+    traceGeometry: traceGeometry.present
+        ? traceGeometry.value
+        : this.traceGeometry,
+    firstTracingAt: firstTracingAt.present
+        ? firstTracingAt.value
+        : this.firstTracingAt,
+    traceCoverage: traceCoverage.present
+        ? traceCoverage.value
+        : this.traceCoverage,
     presentedAt: presentedAt ?? this.presentedAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
     status: status ?? this.status,
@@ -1605,6 +1900,15 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
           ? data.bodyHeight.value
           : this.bodyHeight,
       zone: data.zone.present ? data.zone.value : this.zone,
+      traceGeometry: data.traceGeometry.present
+          ? data.traceGeometry.value
+          : this.traceGeometry,
+      firstTracingAt: data.firstTracingAt.present
+          ? data.firstTracingAt.value
+          : this.firstTracingAt,
+      traceCoverage: data.traceCoverage.present
+          ? data.traceCoverage.value
+          : this.traceCoverage,
       presentedAt: data.presentedAt.present
           ? data.presentedAt.value
           : this.presentedAt,
@@ -1626,6 +1930,9 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
           ..write('bodyWidth: $bodyWidth, ')
           ..write('bodyHeight: $bodyHeight, ')
           ..write('zone: $zone, ')
+          ..write('traceGeometry: $traceGeometry, ')
+          ..write('firstTracingAt: $firstTracingAt, ')
+          ..write('traceCoverage: $traceCoverage, ')
           ..write('presentedAt: $presentedAt, ')
           ..write('completedAt: $completedAt, ')
           ..write('status: $status')
@@ -1643,6 +1950,9 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
     bodyWidth,
     bodyHeight,
     zone,
+    traceGeometry,
+    firstTracingAt,
+    traceCoverage,
     presentedAt,
     completedAt,
     status,
@@ -1659,6 +1969,9 @@ class TrialRow extends DataClass implements Insertable<TrialRow> {
           other.bodyWidth == this.bodyWidth &&
           other.bodyHeight == this.bodyHeight &&
           other.zone == this.zone &&
+          other.traceGeometry == this.traceGeometry &&
+          other.firstTracingAt == this.firstTracingAt &&
+          other.traceCoverage == this.traceCoverage &&
           other.presentedAt == this.presentedAt &&
           other.completedAt == this.completedAt &&
           other.status == this.status);
@@ -1668,11 +1981,14 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
   final Value<String> id;
   final Value<String> exerciseRunId;
   final Value<int> number;
-  final Value<double> centerX;
-  final Value<double> centerY;
-  final Value<double> bodyWidth;
-  final Value<double> bodyHeight;
-  final Value<int> zone;
+  final Value<double?> centerX;
+  final Value<double?> centerY;
+  final Value<double?> bodyWidth;
+  final Value<double?> bodyHeight;
+  final Value<int?> zone;
+  final Value<String?> traceGeometry;
+  final Value<DateTime?> firstTracingAt;
+  final Value<double?> traceCoverage;
   final Value<DateTime> presentedAt;
   final Value<DateTime?> completedAt;
   final Value<TrialStatus> status;
@@ -1686,6 +2002,9 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
     this.bodyWidth = const Value.absent(),
     this.bodyHeight = const Value.absent(),
     this.zone = const Value.absent(),
+    this.traceGeometry = const Value.absent(),
+    this.firstTracingAt = const Value.absent(),
+    this.traceCoverage = const Value.absent(),
     this.presentedAt = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.status = const Value.absent(),
@@ -1695,11 +2014,14 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
     required String id,
     required String exerciseRunId,
     required int number,
-    required double centerX,
-    required double centerY,
-    required double bodyWidth,
-    required double bodyHeight,
-    required int zone,
+    this.centerX = const Value.absent(),
+    this.centerY = const Value.absent(),
+    this.bodyWidth = const Value.absent(),
+    this.bodyHeight = const Value.absent(),
+    this.zone = const Value.absent(),
+    this.traceGeometry = const Value.absent(),
+    this.firstTracingAt = const Value.absent(),
+    this.traceCoverage = const Value.absent(),
     required DateTime presentedAt,
     this.completedAt = const Value.absent(),
     required TrialStatus status,
@@ -1707,11 +2029,6 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
   }) : id = Value(id),
        exerciseRunId = Value(exerciseRunId),
        number = Value(number),
-       centerX = Value(centerX),
-       centerY = Value(centerY),
-       bodyWidth = Value(bodyWidth),
-       bodyHeight = Value(bodyHeight),
-       zone = Value(zone),
        presentedAt = Value(presentedAt),
        status = Value(status);
   static Insertable<TrialRow> custom({
@@ -1723,6 +2040,9 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
     Expression<double>? bodyWidth,
     Expression<double>? bodyHeight,
     Expression<int>? zone,
+    Expression<String>? traceGeometry,
+    Expression<DateTime>? firstTracingAt,
+    Expression<double>? traceCoverage,
     Expression<DateTime>? presentedAt,
     Expression<DateTime>? completedAt,
     Expression<String>? status,
@@ -1737,6 +2057,9 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
       if (bodyWidth != null) 'body_width': bodyWidth,
       if (bodyHeight != null) 'body_height': bodyHeight,
       if (zone != null) 'zone': zone,
+      if (traceGeometry != null) 'trace_geometry': traceGeometry,
+      if (firstTracingAt != null) 'first_tracing_at': firstTracingAt,
+      if (traceCoverage != null) 'trace_coverage': traceCoverage,
       if (presentedAt != null) 'presented_at': presentedAt,
       if (completedAt != null) 'completed_at': completedAt,
       if (status != null) 'status': status,
@@ -1748,11 +2071,14 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
     Value<String>? id,
     Value<String>? exerciseRunId,
     Value<int>? number,
-    Value<double>? centerX,
-    Value<double>? centerY,
-    Value<double>? bodyWidth,
-    Value<double>? bodyHeight,
-    Value<int>? zone,
+    Value<double?>? centerX,
+    Value<double?>? centerY,
+    Value<double?>? bodyWidth,
+    Value<double?>? bodyHeight,
+    Value<int?>? zone,
+    Value<String?>? traceGeometry,
+    Value<DateTime?>? firstTracingAt,
+    Value<double?>? traceCoverage,
     Value<DateTime>? presentedAt,
     Value<DateTime?>? completedAt,
     Value<TrialStatus>? status,
@@ -1767,6 +2093,9 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
       bodyWidth: bodyWidth ?? this.bodyWidth,
       bodyHeight: bodyHeight ?? this.bodyHeight,
       zone: zone ?? this.zone,
+      traceGeometry: traceGeometry ?? this.traceGeometry,
+      firstTracingAt: firstTracingAt ?? this.firstTracingAt,
+      traceCoverage: traceCoverage ?? this.traceCoverage,
       presentedAt: presentedAt ?? this.presentedAt,
       completedAt: completedAt ?? this.completedAt,
       status: status ?? this.status,
@@ -1801,6 +2130,15 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
     if (zone.present) {
       map['zone'] = Variable<int>(zone.value);
     }
+    if (traceGeometry.present) {
+      map['trace_geometry'] = Variable<String>(traceGeometry.value);
+    }
+    if (firstTracingAt.present) {
+      map['first_tracing_at'] = Variable<DateTime>(firstTracingAt.value);
+    }
+    if (traceCoverage.present) {
+      map['trace_coverage'] = Variable<double>(traceCoverage.value);
+    }
     if (presentedAt.present) {
       map['presented_at'] = Variable<DateTime>(presentedAt.value);
     }
@@ -1829,6 +2167,9 @@ class TrialsCompanion extends UpdateCompanion<TrialRow> {
           ..write('bodyWidth: $bodyWidth, ')
           ..write('bodyHeight: $bodyHeight, ')
           ..write('zone: $zone, ')
+          ..write('traceGeometry: $traceGeometry, ')
+          ..write('firstTracingAt: $firstTracingAt, ')
+          ..write('traceCoverage: $traceCoverage, ')
           ..write('presentedAt: $presentedAt, ')
           ..write('completedAt: $completedAt, ')
           ..write('status: $status, ')
@@ -2215,14 +2556,32 @@ class $ActionsTable extends Actions with TableInfo<$ActionsTable, ActionRow> {
     requiredDuringInsert: true,
   );
   @override
-  late final GeneratedColumnWithTypeConverter<ActionOutcome, String> outcome =
+  late final GeneratedColumnWithTypeConverter<ActionOutcome?, String> outcome =
       GeneratedColumn<String>(
         'outcome',
         aliasedName,
-        false,
+        true,
         type: DriftSqlType.string,
-        requiredDuringInsert: true,
-      ).withConverter<ActionOutcome>($ActionsTable.$converteroutcome);
+        requiredDuringInsert: false,
+      ).withConverter<ActionOutcome?>($ActionsTable.$converteroutcomen);
+  @override
+  late final GeneratedColumnWithTypeConverter<TraceContact?, String>
+  traceContact = GeneratedColumn<String>(
+    'trace_contact',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<TraceContact?>($ActionsTable.$convertertraceContactn);
+  @override
+  late final GeneratedColumnWithTypeConverter<TraceTermination?, String>
+  traceTermination = GeneratedColumn<String>(
+    'trace_termination',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<TraceTermination?>($ActionsTable.$convertertraceTerminationn);
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2230,6 +2589,8 @@ class $ActionsTable extends Actions with TableInfo<$ActionsTable, ActionRow> {
     touchdownAt,
     liftOffAt,
     outcome,
+    traceContact,
+    traceTermination,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2300,11 +2661,23 @@ class $ActionsTable extends Actions with TableInfo<$ActionsTable, ActionRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}lift_off_at'],
       )!,
-      outcome: $ActionsTable.$converteroutcome.fromSql(
+      outcome: $ActionsTable.$converteroutcomen.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
           data['${effectivePrefix}outcome'],
-        )!,
+        ),
+      ),
+      traceContact: $ActionsTable.$convertertraceContactn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}trace_contact'],
+        ),
+      ),
+      traceTermination: $ActionsTable.$convertertraceTerminationn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}trace_termination'],
+        ),
       ),
     );
   }
@@ -2316,6 +2689,24 @@ class $ActionsTable extends Actions with TableInfo<$ActionsTable, ActionRow> {
 
   static JsonTypeConverter2<ActionOutcome, String, String> $converteroutcome =
       const EnumNameConverter<ActionOutcome>(ActionOutcome.values);
+  static JsonTypeConverter2<ActionOutcome?, String?, String?>
+  $converteroutcomen = JsonTypeConverter2.asNullable($converteroutcome);
+  static JsonTypeConverter2<TraceContact, String, String>
+  $convertertraceContact = const EnumNameConverter<TraceContact>(
+    TraceContact.values,
+  );
+  static JsonTypeConverter2<TraceContact?, String?, String?>
+  $convertertraceContactn = JsonTypeConverter2.asNullable(
+    $convertertraceContact,
+  );
+  static JsonTypeConverter2<TraceTermination, String, String>
+  $convertertraceTermination = const EnumNameConverter<TraceTermination>(
+    TraceTermination.values,
+  );
+  static JsonTypeConverter2<TraceTermination?, String?, String?>
+  $convertertraceTerminationn = JsonTypeConverter2.asNullable(
+    $convertertraceTermination,
+  );
 }
 
 class ActionRow extends DataClass implements Insertable<ActionRow> {
@@ -2323,13 +2714,17 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
   final String trialId;
   final DateTime touchdownAt;
   final DateTime liftOffAt;
-  final ActionOutcome outcome;
+  final ActionOutcome? outcome;
+  final TraceContact? traceContact;
+  final TraceTermination? traceTermination;
   const ActionRow({
     required this.id,
     required this.trialId,
     required this.touchdownAt,
     required this.liftOffAt,
-    required this.outcome,
+    this.outcome,
+    this.traceContact,
+    this.traceTermination,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2338,9 +2733,19 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
     map['trial_id'] = Variable<String>(trialId);
     map['touchdown_at'] = Variable<DateTime>(touchdownAt);
     map['lift_off_at'] = Variable<DateTime>(liftOffAt);
-    {
+    if (!nullToAbsent || outcome != null) {
       map['outcome'] = Variable<String>(
-        $ActionsTable.$converteroutcome.toSql(outcome),
+        $ActionsTable.$converteroutcomen.toSql(outcome),
+      );
+    }
+    if (!nullToAbsent || traceContact != null) {
+      map['trace_contact'] = Variable<String>(
+        $ActionsTable.$convertertraceContactn.toSql(traceContact),
+      );
+    }
+    if (!nullToAbsent || traceTermination != null) {
+      map['trace_termination'] = Variable<String>(
+        $ActionsTable.$convertertraceTerminationn.toSql(traceTermination),
       );
     }
     return map;
@@ -2352,7 +2757,15 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
       trialId: Value(trialId),
       touchdownAt: Value(touchdownAt),
       liftOffAt: Value(liftOffAt),
-      outcome: Value(outcome),
+      outcome: outcome == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outcome),
+      traceContact: traceContact == null && nullToAbsent
+          ? const Value.absent()
+          : Value(traceContact),
+      traceTermination: traceTermination == null && nullToAbsent
+          ? const Value.absent()
+          : Value(traceTermination),
     );
   }
 
@@ -2366,8 +2779,14 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
       trialId: serializer.fromJson<String>(json['trialId']),
       touchdownAt: serializer.fromJson<DateTime>(json['touchdownAt']),
       liftOffAt: serializer.fromJson<DateTime>(json['liftOffAt']),
-      outcome: $ActionsTable.$converteroutcome.fromJson(
-        serializer.fromJson<String>(json['outcome']),
+      outcome: $ActionsTable.$converteroutcomen.fromJson(
+        serializer.fromJson<String?>(json['outcome']),
+      ),
+      traceContact: $ActionsTable.$convertertraceContactn.fromJson(
+        serializer.fromJson<String?>(json['traceContact']),
+      ),
+      traceTermination: $ActionsTable.$convertertraceTerminationn.fromJson(
+        serializer.fromJson<String?>(json['traceTermination']),
       ),
     );
   }
@@ -2379,8 +2798,14 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
       'trialId': serializer.toJson<String>(trialId),
       'touchdownAt': serializer.toJson<DateTime>(touchdownAt),
       'liftOffAt': serializer.toJson<DateTime>(liftOffAt),
-      'outcome': serializer.toJson<String>(
-        $ActionsTable.$converteroutcome.toJson(outcome),
+      'outcome': serializer.toJson<String?>(
+        $ActionsTable.$converteroutcomen.toJson(outcome),
+      ),
+      'traceContact': serializer.toJson<String?>(
+        $ActionsTable.$convertertraceContactn.toJson(traceContact),
+      ),
+      'traceTermination': serializer.toJson<String?>(
+        $ActionsTable.$convertertraceTerminationn.toJson(traceTermination),
       ),
     };
   }
@@ -2390,13 +2815,19 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
     String? trialId,
     DateTime? touchdownAt,
     DateTime? liftOffAt,
-    ActionOutcome? outcome,
+    Value<ActionOutcome?> outcome = const Value.absent(),
+    Value<TraceContact?> traceContact = const Value.absent(),
+    Value<TraceTermination?> traceTermination = const Value.absent(),
   }) => ActionRow(
     id: id ?? this.id,
     trialId: trialId ?? this.trialId,
     touchdownAt: touchdownAt ?? this.touchdownAt,
     liftOffAt: liftOffAt ?? this.liftOffAt,
-    outcome: outcome ?? this.outcome,
+    outcome: outcome.present ? outcome.value : this.outcome,
+    traceContact: traceContact.present ? traceContact.value : this.traceContact,
+    traceTermination: traceTermination.present
+        ? traceTermination.value
+        : this.traceTermination,
   );
   ActionRow copyWithCompanion(ActionsCompanion data) {
     return ActionRow(
@@ -2407,6 +2838,12 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
           : this.touchdownAt,
       liftOffAt: data.liftOffAt.present ? data.liftOffAt.value : this.liftOffAt,
       outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      traceContact: data.traceContact.present
+          ? data.traceContact.value
+          : this.traceContact,
+      traceTermination: data.traceTermination.present
+          ? data.traceTermination.value
+          : this.traceTermination,
     );
   }
 
@@ -2417,13 +2854,23 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
           ..write('trialId: $trialId, ')
           ..write('touchdownAt: $touchdownAt, ')
           ..write('liftOffAt: $liftOffAt, ')
-          ..write('outcome: $outcome')
+          ..write('outcome: $outcome, ')
+          ..write('traceContact: $traceContact, ')
+          ..write('traceTermination: $traceTermination')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, trialId, touchdownAt, liftOffAt, outcome);
+  int get hashCode => Object.hash(
+    id,
+    trialId,
+    touchdownAt,
+    liftOffAt,
+    outcome,
+    traceContact,
+    traceTermination,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2432,7 +2879,9 @@ class ActionRow extends DataClass implements Insertable<ActionRow> {
           other.trialId == this.trialId &&
           other.touchdownAt == this.touchdownAt &&
           other.liftOffAt == this.liftOffAt &&
-          other.outcome == this.outcome);
+          other.outcome == this.outcome &&
+          other.traceContact == this.traceContact &&
+          other.traceTermination == this.traceTermination);
 }
 
 class ActionsCompanion extends UpdateCompanion<ActionRow> {
@@ -2440,7 +2889,9 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
   final Value<String> trialId;
   final Value<DateTime> touchdownAt;
   final Value<DateTime> liftOffAt;
-  final Value<ActionOutcome> outcome;
+  final Value<ActionOutcome?> outcome;
+  final Value<TraceContact?> traceContact;
+  final Value<TraceTermination?> traceTermination;
   final Value<int> rowid;
   const ActionsCompanion({
     this.id = const Value.absent(),
@@ -2448,6 +2899,8 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
     this.touchdownAt = const Value.absent(),
     this.liftOffAt = const Value.absent(),
     this.outcome = const Value.absent(),
+    this.traceContact = const Value.absent(),
+    this.traceTermination = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ActionsCompanion.insert({
@@ -2455,19 +2908,22 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
     required String trialId,
     required DateTime touchdownAt,
     required DateTime liftOffAt,
-    required ActionOutcome outcome,
+    this.outcome = const Value.absent(),
+    this.traceContact = const Value.absent(),
+    this.traceTermination = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        trialId = Value(trialId),
        touchdownAt = Value(touchdownAt),
-       liftOffAt = Value(liftOffAt),
-       outcome = Value(outcome);
+       liftOffAt = Value(liftOffAt);
   static Insertable<ActionRow> custom({
     Expression<String>? id,
     Expression<String>? trialId,
     Expression<DateTime>? touchdownAt,
     Expression<DateTime>? liftOffAt,
     Expression<String>? outcome,
+    Expression<String>? traceContact,
+    Expression<String>? traceTermination,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2476,6 +2932,8 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
       if (touchdownAt != null) 'touchdown_at': touchdownAt,
       if (liftOffAt != null) 'lift_off_at': liftOffAt,
       if (outcome != null) 'outcome': outcome,
+      if (traceContact != null) 'trace_contact': traceContact,
+      if (traceTermination != null) 'trace_termination': traceTermination,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2485,7 +2943,9 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
     Value<String>? trialId,
     Value<DateTime>? touchdownAt,
     Value<DateTime>? liftOffAt,
-    Value<ActionOutcome>? outcome,
+    Value<ActionOutcome?>? outcome,
+    Value<TraceContact?>? traceContact,
+    Value<TraceTermination?>? traceTermination,
     Value<int>? rowid,
   }) {
     return ActionsCompanion(
@@ -2494,6 +2954,8 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
       touchdownAt: touchdownAt ?? this.touchdownAt,
       liftOffAt: liftOffAt ?? this.liftOffAt,
       outcome: outcome ?? this.outcome,
+      traceContact: traceContact ?? this.traceContact,
+      traceTermination: traceTermination ?? this.traceTermination,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2515,7 +2977,17 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
     }
     if (outcome.present) {
       map['outcome'] = Variable<String>(
-        $ActionsTable.$converteroutcome.toSql(outcome.value),
+        $ActionsTable.$converteroutcomen.toSql(outcome.value),
+      );
+    }
+    if (traceContact.present) {
+      map['trace_contact'] = Variable<String>(
+        $ActionsTable.$convertertraceContactn.toSql(traceContact.value),
+      );
+    }
+    if (traceTermination.present) {
+      map['trace_termination'] = Variable<String>(
+        $ActionsTable.$convertertraceTerminationn.toSql(traceTermination.value),
       );
     }
     if (rowid.present) {
@@ -2532,6 +3004,8 @@ class ActionsCompanion extends UpdateCompanion<ActionRow> {
           ..write('touchdownAt: $touchdownAt, ')
           ..write('liftOffAt: $liftOffAt, ')
           ..write('outcome: $outcome, ')
+          ..write('traceContact: $traceContact, ')
+          ..write('traceTermination: $traceTermination, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2603,9 +3077,9 @@ class $TouchSamplesTable extends TouchSamples
   late final GeneratedColumn<double> pressure = GeneratedColumn<double>(
     'pressure',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   @override
   late final GeneratedColumnWithTypeConverter<TouchKind, String> kind =
@@ -2677,8 +3151,6 @@ class $TouchSamplesTable extends TouchSamples
         _pressureMeta,
         pressure.isAcceptableOrUnknown(data['pressure']!, _pressureMeta),
       );
-    } else if (isInserting) {
-      context.missing(_pressureMeta);
     }
     return context;
   }
@@ -2712,7 +3184,7 @@ class $TouchSamplesTable extends TouchSamples
       pressure: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}pressure'],
-      )!,
+      ),
       kind: $TouchSamplesTable.$converterkind.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -2737,7 +3209,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
   final DateTime time;
   final double x;
   final double y;
-  final double pressure;
+  final double? pressure;
   final TouchKind kind;
   const TouchSampleRow({
     required this.actionId,
@@ -2745,7 +3217,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
     required this.time,
     required this.x,
     required this.y,
-    required this.pressure,
+    this.pressure,
     required this.kind,
   });
   @override
@@ -2756,7 +3228,9 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
     map['time'] = Variable<DateTime>(time);
     map['x'] = Variable<double>(x);
     map['y'] = Variable<double>(y);
-    map['pressure'] = Variable<double>(pressure);
+    if (!nullToAbsent || pressure != null) {
+      map['pressure'] = Variable<double>(pressure);
+    }
     {
       map['kind'] = Variable<String>(
         $TouchSamplesTable.$converterkind.toSql(kind),
@@ -2772,7 +3246,9 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
       time: Value(time),
       x: Value(x),
       y: Value(y),
-      pressure: Value(pressure),
+      pressure: pressure == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pressure),
       kind: Value(kind),
     );
   }
@@ -2788,7 +3264,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
       time: serializer.fromJson<DateTime>(json['time']),
       x: serializer.fromJson<double>(json['x']),
       y: serializer.fromJson<double>(json['y']),
-      pressure: serializer.fromJson<double>(json['pressure']),
+      pressure: serializer.fromJson<double?>(json['pressure']),
       kind: $TouchSamplesTable.$converterkind.fromJson(
         serializer.fromJson<String>(json['kind']),
       ),
@@ -2803,7 +3279,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
       'time': serializer.toJson<DateTime>(time),
       'x': serializer.toJson<double>(x),
       'y': serializer.toJson<double>(y),
-      'pressure': serializer.toJson<double>(pressure),
+      'pressure': serializer.toJson<double?>(pressure),
       'kind': serializer.toJson<String>(
         $TouchSamplesTable.$converterkind.toJson(kind),
       ),
@@ -2816,7 +3292,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
     DateTime? time,
     double? x,
     double? y,
-    double? pressure,
+    Value<double?> pressure = const Value.absent(),
     TouchKind? kind,
   }) => TouchSampleRow(
     actionId: actionId ?? this.actionId,
@@ -2824,7 +3300,7 @@ class TouchSampleRow extends DataClass implements Insertable<TouchSampleRow> {
     time: time ?? this.time,
     x: x ?? this.x,
     y: y ?? this.y,
-    pressure: pressure ?? this.pressure,
+    pressure: pressure.present ? pressure.value : this.pressure,
     kind: kind ?? this.kind,
   );
   TouchSampleRow copyWithCompanion(TouchSamplesCompanion data) {
@@ -2875,7 +3351,7 @@ class TouchSamplesCompanion extends UpdateCompanion<TouchSampleRow> {
   final Value<DateTime> time;
   final Value<double> x;
   final Value<double> y;
-  final Value<double> pressure;
+  final Value<double?> pressure;
   final Value<TouchKind> kind;
   final Value<int> rowid;
   const TouchSamplesCompanion({
@@ -2894,7 +3370,7 @@ class TouchSamplesCompanion extends UpdateCompanion<TouchSampleRow> {
     required DateTime time,
     required double x,
     required double y,
-    required double pressure,
+    this.pressure = const Value.absent(),
     required TouchKind kind,
     this.rowid = const Value.absent(),
   }) : actionId = Value(actionId),
@@ -2902,7 +3378,6 @@ class TouchSamplesCompanion extends UpdateCompanion<TouchSampleRow> {
        time = Value(time),
        x = Value(x),
        y = Value(y),
-       pressure = Value(pressure),
        kind = Value(kind);
   static Insertable<TouchSampleRow> custom({
     Expression<String>? actionId,
@@ -2932,7 +3407,7 @@ class TouchSamplesCompanion extends UpdateCompanion<TouchSampleRow> {
     Value<DateTime>? time,
     Value<double>? x,
     Value<double>? y,
-    Value<double>? pressure,
+    Value<double?>? pressure,
     Value<TouchKind>? kind,
     Value<int>? rowid,
   }) {
@@ -3650,7 +4125,10 @@ typedef $$ExerciseRunsTableCreateCompanionBuilder =
       required String sessionId,
       required String exercise,
       required int difficultyLevel,
-      required int balloonCount,
+      Value<int?> balloonCount,
+      Value<int?> requestedPaths,
+      Value<int?> attemptedPaths,
+      Value<int?> completedPaths,
       required double areaWidth,
       required double areaHeight,
       required DateTime startedAt,
@@ -3664,7 +4142,10 @@ typedef $$ExerciseRunsTableUpdateCompanionBuilder =
       Value<String> sessionId,
       Value<String> exercise,
       Value<int> difficultyLevel,
-      Value<int> balloonCount,
+      Value<int?> balloonCount,
+      Value<int?> requestedPaths,
+      Value<int?> attemptedPaths,
+      Value<int?> completedPaths,
       Value<double> areaWidth,
       Value<double> areaHeight,
       Value<DateTime> startedAt,
@@ -3760,6 +4241,21 @@ class $$ExerciseRunsTableFilterComposer
 
   ColumnFilters<int> get balloonCount => $composableBuilder(
     column: $table.balloonCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get requestedPaths => $composableBuilder(
+    column: $table.requestedPaths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attemptedPaths => $composableBuilder(
+    column: $table.attemptedPaths,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get completedPaths => $composableBuilder(
+    column: $table.completedPaths,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3892,6 +4388,21 @@ class $$ExerciseRunsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get requestedPaths => $composableBuilder(
+    column: $table.requestedPaths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attemptedPaths => $composableBuilder(
+    column: $table.attemptedPaths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get completedPaths => $composableBuilder(
+    column: $table.completedPaths,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get areaWidth => $composableBuilder(
     column: $table.areaWidth,
     builder: (column) => ColumnOrderings(column),
@@ -3963,6 +4474,21 @@ class $$ExerciseRunsTableAnnotationComposer
 
   GeneratedColumn<int> get balloonCount => $composableBuilder(
     column: $table.balloonCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get requestedPaths => $composableBuilder(
+    column: $table.requestedPaths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get attemptedPaths => $composableBuilder(
+    column: $table.attemptedPaths,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get completedPaths => $composableBuilder(
+    column: $table.completedPaths,
     builder: (column) => column,
   );
 
@@ -4093,7 +4619,10 @@ class $$ExerciseRunsTableTableManager
                 Value<String> sessionId = const Value.absent(),
                 Value<String> exercise = const Value.absent(),
                 Value<int> difficultyLevel = const Value.absent(),
-                Value<int> balloonCount = const Value.absent(),
+                Value<int?> balloonCount = const Value.absent(),
+                Value<int?> requestedPaths = const Value.absent(),
+                Value<int?> attemptedPaths = const Value.absent(),
+                Value<int?> completedPaths = const Value.absent(),
                 Value<double> areaWidth = const Value.absent(),
                 Value<double> areaHeight = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
@@ -4106,6 +4635,9 @@ class $$ExerciseRunsTableTableManager
                 exercise: exercise,
                 difficultyLevel: difficultyLevel,
                 balloonCount: balloonCount,
+                requestedPaths: requestedPaths,
+                attemptedPaths: attemptedPaths,
+                completedPaths: completedPaths,
                 areaWidth: areaWidth,
                 areaHeight: areaHeight,
                 startedAt: startedAt,
@@ -4119,7 +4651,10 @@ class $$ExerciseRunsTableTableManager
                 required String sessionId,
                 required String exercise,
                 required int difficultyLevel,
-                required int balloonCount,
+                Value<int?> balloonCount = const Value.absent(),
+                Value<int?> requestedPaths = const Value.absent(),
+                Value<int?> attemptedPaths = const Value.absent(),
+                Value<int?> completedPaths = const Value.absent(),
                 required double areaWidth,
                 required double areaHeight,
                 required DateTime startedAt,
@@ -4132,6 +4667,9 @@ class $$ExerciseRunsTableTableManager
                 exercise: exercise,
                 difficultyLevel: difficultyLevel,
                 balloonCount: balloonCount,
+                requestedPaths: requestedPaths,
+                attemptedPaths: attemptedPaths,
+                completedPaths: completedPaths,
                 areaWidth: areaWidth,
                 areaHeight: areaHeight,
                 startedAt: startedAt,
@@ -4253,11 +4791,14 @@ typedef $$TrialsTableCreateCompanionBuilder = TrialsCompanion Function({
   required String id,
   required String exerciseRunId,
   required int number,
-  required double centerX,
-  required double centerY,
-  required double bodyWidth,
-  required double bodyHeight,
-  required int zone,
+  Value<double?> centerX,
+  Value<double?> centerY,
+  Value<double?> bodyWidth,
+  Value<double?> bodyHeight,
+  Value<int?> zone,
+  Value<String?> traceGeometry,
+  Value<DateTime?> firstTracingAt,
+  Value<double?> traceCoverage,
   required DateTime presentedAt,
   Value<DateTime?> completedAt,
   required TrialStatus status,
@@ -4267,11 +4808,14 @@ typedef $$TrialsTableUpdateCompanionBuilder = TrialsCompanion Function({
   Value<String> id,
   Value<String> exerciseRunId,
   Value<int> number,
-  Value<double> centerX,
-  Value<double> centerY,
-  Value<double> bodyWidth,
-  Value<double> bodyHeight,
-  Value<int> zone,
+  Value<double?> centerX,
+  Value<double?> centerY,
+  Value<double?> bodyWidth,
+  Value<double?> bodyHeight,
+  Value<int?> zone,
+  Value<String?> traceGeometry,
+  Value<DateTime?> firstTracingAt,
+  Value<double?> traceCoverage,
   Value<DateTime> presentedAt,
   Value<DateTime?> completedAt,
   Value<TrialStatus> status,
@@ -4360,6 +4904,21 @@ class $$TrialsTableFilterComposer
 
   ColumnFilters<int> get zone => $composableBuilder(
     column: $table.zone,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get traceGeometry => $composableBuilder(
+    column: $table.traceGeometry,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get firstTracingAt => $composableBuilder(
+    column: $table.firstTracingAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get traceCoverage => $composableBuilder(
+    column: $table.traceCoverage,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4472,6 +5031,21 @@ class $$TrialsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get traceGeometry => $composableBuilder(
+    column: $table.traceGeometry,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get firstTracingAt => $composableBuilder(
+    column: $table.firstTracingAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get traceCoverage => $composableBuilder(
+    column: $table.traceCoverage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get presentedAt => $composableBuilder(
     column: $table.presentedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4542,6 +5116,21 @@ class $$TrialsTableAnnotationComposer
 
   GeneratedColumn<int> get zone =>
       $composableBuilder(column: $table.zone, builder: (column) => column);
+
+  GeneratedColumn<String> get traceGeometry => $composableBuilder(
+    column: $table.traceGeometry,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get firstTracingAt => $composableBuilder(
+    column: $table.firstTracingAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get traceCoverage => $composableBuilder(
+    column: $table.traceCoverage,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get presentedAt => $composableBuilder(
     column: $table.presentedAt,
@@ -4636,11 +5225,14 @@ class $$TrialsTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> exerciseRunId = const Value.absent(),
                 Value<int> number = const Value.absent(),
-                Value<double> centerX = const Value.absent(),
-                Value<double> centerY = const Value.absent(),
-                Value<double> bodyWidth = const Value.absent(),
-                Value<double> bodyHeight = const Value.absent(),
-                Value<int> zone = const Value.absent(),
+                Value<double?> centerX = const Value.absent(),
+                Value<double?> centerY = const Value.absent(),
+                Value<double?> bodyWidth = const Value.absent(),
+                Value<double?> bodyHeight = const Value.absent(),
+                Value<int?> zone = const Value.absent(),
+                Value<String?> traceGeometry = const Value.absent(),
+                Value<DateTime?> firstTracingAt = const Value.absent(),
+                Value<double?> traceCoverage = const Value.absent(),
                 Value<DateTime> presentedAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<TrialStatus> status = const Value.absent(),
@@ -4654,6 +5246,9 @@ class $$TrialsTableTableManager
                 bodyWidth: bodyWidth,
                 bodyHeight: bodyHeight,
                 zone: zone,
+                traceGeometry: traceGeometry,
+                firstTracingAt: firstTracingAt,
+                traceCoverage: traceCoverage,
                 presentedAt: presentedAt,
                 completedAt: completedAt,
                 status: status,
@@ -4664,11 +5259,14 @@ class $$TrialsTableTableManager
                 required String id,
                 required String exerciseRunId,
                 required int number,
-                required double centerX,
-                required double centerY,
-                required double bodyWidth,
-                required double bodyHeight,
-                required int zone,
+                Value<double?> centerX = const Value.absent(),
+                Value<double?> centerY = const Value.absent(),
+                Value<double?> bodyWidth = const Value.absent(),
+                Value<double?> bodyHeight = const Value.absent(),
+                Value<int?> zone = const Value.absent(),
+                Value<String?> traceGeometry = const Value.absent(),
+                Value<DateTime?> firstTracingAt = const Value.absent(),
+                Value<double?> traceCoverage = const Value.absent(),
                 required DateTime presentedAt,
                 Value<DateTime?> completedAt = const Value.absent(),
                 required TrialStatus status,
@@ -4682,6 +5280,9 @@ class $$TrialsTableTableManager
                 bodyWidth: bodyWidth,
                 bodyHeight: bodyHeight,
                 zone: zone,
+                traceGeometry: traceGeometry,
+                firstTracingAt: firstTracingAt,
+                traceCoverage: traceCoverage,
                 presentedAt: presentedAt,
                 completedAt: completedAt,
                 status: status,
@@ -5073,7 +5674,9 @@ typedef $$ActionsTableCreateCompanionBuilder = ActionsCompanion Function({
   required String trialId,
   required DateTime touchdownAt,
   required DateTime liftOffAt,
-  required ActionOutcome outcome,
+  Value<ActionOutcome?> outcome,
+  Value<TraceContact?> traceContact,
+  Value<TraceTermination?> traceTermination,
   Value<int> rowid,
 });
 typedef $$ActionsTableUpdateCompanionBuilder = ActionsCompanion Function({
@@ -5081,7 +5684,9 @@ typedef $$ActionsTableUpdateCompanionBuilder = ActionsCompanion Function({
   Value<String> trialId,
   Value<DateTime> touchdownAt,
   Value<DateTime> liftOffAt,
-  Value<ActionOutcome> outcome,
+  Value<ActionOutcome?> outcome,
+  Value<TraceContact?> traceContact,
+  Value<TraceTermination?> traceTermination,
   Value<int> rowid,
 });
 
@@ -5149,9 +5754,21 @@ class $$ActionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnWithTypeConverterFilters<ActionOutcome, ActionOutcome, String>
+  ColumnWithTypeConverterFilters<ActionOutcome?, ActionOutcome, String>
   get outcome => $composableBuilder(
     column: $table.outcome,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TraceContact?, TraceContact, String>
+  get traceContact => $composableBuilder(
+    column: $table.traceContact,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TraceTermination?, TraceTermination, String>
+  get traceTermination => $composableBuilder(
+    column: $table.traceTermination,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
@@ -5233,6 +5850,16 @@ class $$ActionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get traceContact => $composableBuilder(
+    column: $table.traceContact,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get traceTermination => $composableBuilder(
+    column: $table.traceTermination,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TrialsTableOrderingComposer get trialId {
     final $$TrialsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5277,8 +5904,20 @@ class $$ActionsTableAnnotationComposer
   GeneratedColumn<DateTime> get liftOffAt =>
       $composableBuilder(column: $table.liftOffAt, builder: (column) => column);
 
-  GeneratedColumnWithTypeConverter<ActionOutcome, String> get outcome =>
+  GeneratedColumnWithTypeConverter<ActionOutcome?, String> get outcome =>
       $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<TraceContact?, String> get traceContact =>
+      $composableBuilder(
+        column: $table.traceContact,
+        builder: (column) => column,
+      );
+
+  GeneratedColumnWithTypeConverter<TraceTermination?, String>
+  get traceTermination => $composableBuilder(
+    column: $table.traceTermination,
+    builder: (column) => column,
+  );
 
   $$TrialsTableAnnotationComposer get trialId {
     final $$TrialsTableAnnotationComposer composer = $composerBuilder(
@@ -5361,7 +6000,10 @@ class $$ActionsTableTableManager
                 Value<String> trialId = const Value.absent(),
                 Value<DateTime> touchdownAt = const Value.absent(),
                 Value<DateTime> liftOffAt = const Value.absent(),
-                Value<ActionOutcome> outcome = const Value.absent(),
+                Value<ActionOutcome?> outcome = const Value.absent(),
+                Value<TraceContact?> traceContact = const Value.absent(),
+                Value<TraceTermination?> traceTermination =
+                    const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActionsCompanion(
                 id: id,
@@ -5369,6 +6011,8 @@ class $$ActionsTableTableManager
                 touchdownAt: touchdownAt,
                 liftOffAt: liftOffAt,
                 outcome: outcome,
+                traceContact: traceContact,
+                traceTermination: traceTermination,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5377,7 +6021,10 @@ class $$ActionsTableTableManager
                 required String trialId,
                 required DateTime touchdownAt,
                 required DateTime liftOffAt,
-                required ActionOutcome outcome,
+                Value<ActionOutcome?> outcome = const Value.absent(),
+                Value<TraceContact?> traceContact = const Value.absent(),
+                Value<TraceTermination?> traceTermination =
+                    const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ActionsCompanion.insert(
                 id: id,
@@ -5385,6 +6032,8 @@ class $$ActionsTableTableManager
                 touchdownAt: touchdownAt,
                 liftOffAt: liftOffAt,
                 outcome: outcome,
+                traceContact: traceContact,
+                traceTermination: traceTermination,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5480,7 +6129,7 @@ typedef $$TouchSamplesTableCreateCompanionBuilder =
       required DateTime time,
       required double x,
       required double y,
-      required double pressure,
+      Value<double?> pressure,
       required TouchKind kind,
       Value<int> rowid,
     });
@@ -5491,7 +6140,7 @@ typedef $$TouchSamplesTableUpdateCompanionBuilder =
       Value<DateTime> time,
       Value<double> x,
       Value<double> y,
-      Value<double> pressure,
+      Value<double?> pressure,
       Value<TouchKind> kind,
       Value<int> rowid,
     });
@@ -5730,7 +6379,7 @@ class $$TouchSamplesTableTableManager
                 Value<DateTime> time = const Value.absent(),
                 Value<double> x = const Value.absent(),
                 Value<double> y = const Value.absent(),
-                Value<double> pressure = const Value.absent(),
+                Value<double?> pressure = const Value.absent(),
                 Value<TouchKind> kind = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TouchSamplesCompanion(
@@ -5750,7 +6399,7 @@ class $$TouchSamplesTableTableManager
                 required DateTime time,
                 required double x,
                 required double y,
-                required double pressure,
+                Value<double?> pressure = const Value.absent(),
                 required TouchKind kind,
                 Value<int> rowid = const Value.absent(),
               }) => TouchSamplesCompanion.insert(

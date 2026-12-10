@@ -72,20 +72,22 @@ void main() {
     expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
   });
 
-  testWidgets('the Tracing and Coming in spring cards do nothing', (
-    tester,
-  ) async {
-    await pumpApp(tester);
-    await settle(tester);
-    expect(find.text('COMING SOON'), findsOneWidget);
-    expect(find.text('COMING IN SPRING'), findsOneWidget);
-
-    for (final card in ['Tracing', 'New exercise']) {
-      await tester.tap(find.text(card));
+  testWidgets(
+    'Tracing opens its hub and Coming in spring stays a placeholder',
+    (tester) async {
+      await pumpApp(tester);
+      await settle(tester);
+      expect(find.text('COMING IN SPRING'), findsOneWidget);
+      await tester.tap(find.text('New exercise'));
       await settle(tester);
       expect(find.text("Today's plan"), findsOneWidget);
-    }
-  });
+
+      await tester.tap(find.text('Tracing'));
+      await settle(tester);
+      expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
+      expect(find.text('Paths'), findsOneWidget);
+    },
+  );
 
   testWidgets('the Therapist button opens the Therapist screen', (
     tester,

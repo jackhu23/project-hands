@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'balloon_touch/session.dart';
+import 'tracing/session.dart'
+    show TraceContact, TraceTermination, tracingExercise;
 
 part 'database.g.dart';
 
@@ -36,7 +38,10 @@ class ExerciseRuns extends Table {
   TextColumn get sessionId => text().references(Sessions, #id)();
   TextColumn get exercise => text()();
   IntColumn get difficultyLevel => integer()();
-  IntColumn get balloonCount => integer()();
+  IntColumn get balloonCount => integer().nullable()();
+  IntColumn get requestedPaths => integer().nullable()();
+  IntColumn get attemptedPaths => integer().nullable()();
+  IntColumn get completedPaths => integer().nullable()();
 
   /// The play area in logical pixels; Trial positions are relative to its
   /// top-left.
@@ -57,11 +62,15 @@ class Trials extends Table {
   TextColumn get id => text()();
   TextColumn get exerciseRunId => text().references(ExerciseRuns, #id)();
   IntColumn get number => integer()();
-  RealColumn get centerX => real()();
-  RealColumn get centerY => real()();
-  RealColumn get bodyWidth => real()();
-  RealColumn get bodyHeight => real()();
-  IntColumn get zone => integer()();
+  RealColumn get centerX => real().nullable()();
+  RealColumn get centerY => real().nullable()();
+  RealColumn get bodyWidth => real().nullable()();
+  RealColumn get bodyHeight => real().nullable()();
+  IntColumn get zone => integer().nullable()();
+  // The actual geometry and thresholds used, in play-area logical pixels.
+  TextColumn get traceGeometry => text().nullable()();
+  DateTimeColumn get firstTracingAt => dateTime().nullable()();
+  RealColumn get traceCoverage => real().nullable()();
   DateTimeColumn get presentedAt => dateTime()();
   DateTimeColumn get completedAt => dateTime().nullable()();
   TextColumn get status => textEnum<TrialStatus>()();
@@ -87,7 +96,9 @@ class Actions extends Table {
   TextColumn get trialId => text().references(Trials, #id)();
   DateTimeColumn get touchdownAt => dateTime()();
   DateTimeColumn get liftOffAt => dateTime()();
-  TextColumn get outcome => textEnum<ActionOutcome>()();
+  TextColumn get outcome => textEnum<ActionOutcome>().nullable()();
+  TextColumn get traceContact => textEnum<TraceContact>().nullable()();
+  TextColumn get traceTermination => textEnum<TraceTermination>().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -101,7 +112,7 @@ class TouchSamples extends Table {
   DateTimeColumn get time => dateTime()();
   RealColumn get x => real()();
   RealColumn get y => real()();
-  RealColumn get pressure => real()();
+  RealColumn get pressure => real().nullable()();
   TextColumn get kind => textEnum<TouchKind>()();
 
   @override
@@ -135,18 +146,60 @@ class HandsDatabase extends _$HandsDatabase {
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
-      // shortcut: no release has shipped and only synthetic data exists, so
-      // version 1's rows are dropped; write real migrations from the first
-      // release on.
-      for (final table in allTables.toList().reversed) {
-        await m.deleteTable(table.actualTableName);
+      final foreignKeys = (await customSelect(
+        'PRAGMA foreign_keys',
+      ).getSingle()).read<bool>('foreign_keys');
+      if (foreignKeys) await customStatement('PRAGMA foreign_keys = OFF');
+      try {
+        await transaction(() async {
+          await m.alterTable(
+            TableMigration(
+              exerciseRuns,
+              newColumns: [
+                exerciseRuns.requestedPaths,
+                exerciseRuns.attemptedPaths,
+                exerciseRuns.completedPaths,
+                if (from == 1) exerciseRuns.difficultyLevel,
+              ],
+              columnTransformer: {
+                // Version 1 did not record the selected Difficulty Level.
+                if (from == 1) exerciseRuns.difficultyLevel: const Constant(1),
+              },
+            ),
+          );
+          await m.alterTable(
+            TableMigration(
+              trials,
+              newColumns: [
+                trials.traceGeometry,
+                trials.firstTracingAt,
+                trials.traceCoverage,
+                if (from == 1) trials.zone,
+              ],
+            ),
+          );
+          if (from == 1) {
+            await m.createTable(pauses);
+            await m.createTable(actions);
+            await m.createTable(touchSamples);
+          } else {
+            await m.alterTable(
+              TableMigration(
+                actions,
+                newColumns: [actions.traceContact, actions.traceTermination],
+              ),
+            );
+            await m.alterTable(TableMigration(touchSamples));
+          }
+        });
+      } finally {
+        if (foreignKeys) await customStatement('PRAGMA foreign_keys = ON');
       }
-      await m.createAll();
     },
   );
 
@@ -174,6 +227,18 @@ class HandsDatabase extends _$HandsDatabase {
       final runActions = await (select(
         actions,
       )..where((a) => a.trialId.isIn(runTrials.map((t) => t.id)))).get();
+      if (run.exercise == tracingExercise) {
+        await (update(actions)..where(
+              (a) =>
+                  a.trialId.isIn(runTrials.map((t) => t.id)) &
+                  a.traceTermination.equalsValue(TraceTermination.recording),
+            ))
+            .write(
+              const ActionsCompanion(
+                traceTermination: Value(TraceTermination.interrupted),
+              ),
+            );
+      }
       final runPauses = await (select(
         pauses,
       )..where((p) => p.exerciseRunId.equals(run.id))).get();
@@ -307,8 +372,13 @@ class HandsDatabase extends _$HandsDatabase {
   });
 
   /// The Difficulty Level of the newest Exercise Run, if any.
-  Future<int?> lastDifficultyLevel() async {
-    final runs = await select(exerciseRuns).get();
+  Future<int?> lastDifficultyLevel() => _lastDifficulty('Balloon Touch');
+  Future<int?> lastTracingDifficulty() => _lastDifficulty(tracingExercise);
+
+  Future<int?> _lastDifficulty(String exercise) async {
+    final runs = await (select(
+      exerciseRuns,
+    )..where((r) => r.exercise.equals(exercise))).get();
     // Compared in Dart, as in runs.
     return runs.isEmpty
         ? null
@@ -319,26 +389,46 @@ class HandsDatabase extends _$HandsDatabase {
 
   /// Ended Exercise Runs with their Trials, Actions and pauses, newest
   /// first. Touch Samples are left in the database.
-  Future<List<RunRecord>> runs() async {
-    // shortcut: loads every Trial, Action and pause on the device; query
-    // per run once histories run to thousands of Exercise Runs.
-    final ended = await (select(
-      exerciseRuns,
-    )..where((r) => r.outcome.isNotNull())).get();
+  Future<List<RunRecord>> runs() => _runsFor('Balloon Touch');
+
+  Future<List<RunRecord>> tracingRuns() => _runsFor(tracingExercise);
+
+  Future<RunRecord?> tracingRun(String id) async =>
+      (await _runsFor(tracingExercise, id: id)).singleOrNull;
+
+  Future<List<RunRecord>> _runsFor(String exercise, {String? id}) async {
+    final ended =
+        await (select(exerciseRuns)..where(
+              (r) =>
+                  r.exercise.equals(exercise) &
+                  r.outcome.isNotNull() &
+                  (id == null ? const Constant(true) : r.id.equals(id)),
+            ))
+            .get();
+    if (ended.isEmpty) return [];
+    final ids = ended.map((r) => r.id);
     final trialsOf = <String, List<TrialRow>>{};
     final runOfTrial = <String, String>{};
-    for (final t in await (select(
-      trials,
-    )..orderBy([(t) => OrderingTerm(expression: t.number)])).get()) {
+    for (final t
+        in await (select(trials)
+              ..where((t) => t.exerciseRunId.isIn(ids))
+              ..orderBy([(t) => OrderingTerm(expression: t.number)]))
+            .get()) {
       (trialsOf[t.exerciseRunId] ??= []).add(t);
       runOfTrial[t.id] = t.exerciseRunId;
     }
     final actionsOf = <String, List<ActionRow>>{};
-    for (final a in await select(actions).get()) {
+    for (final a in await (select(
+      actions,
+    )..where((a) => a.trialId.isIn(runOfTrial.keys))).get()) {
       (actionsOf[runOfTrial[a.trialId]!] ??= []).add(a);
     }
     final pausesOf = <String, List<PauseRow>>{};
-    for (final p in await select(pauses).get()) {
+    for (final p
+        in await (select(pauses)
+              ..where((p) => p.exerciseRunId.isIn(ids))
+              ..orderBy([(p) => OrderingTerm(expression: p.number)]))
+            .get()) {
       (pausesOf[p.exerciseRunId] ??= []).add(p);
     }
     return [
@@ -353,6 +443,23 @@ class HandsDatabase extends _$HandsDatabase {
       // Sorted in Dart, which compares instants; the stored text follows the
       // wall clock, so a daylight-saving change could misorder it in SQL.
       ..sort((a, b) => b.run.startedAt.compareTo(a.run.startedAt));
+  }
+
+  /// Touch Samples by Action ID and ascending sequence within each Action.
+  Future<List<TouchSampleRow>> orderedTouchSamples(String runId) {
+    final trialIds = selectOnly(trials)
+      ..addColumns([trials.id])
+      ..where(trials.exerciseRunId.equals(runId));
+    final actionIds = selectOnly(actions)
+      ..addColumns([actions.id])
+      ..where(actions.trialId.isInQuery(trialIds));
+    return (select(touchSamples)
+          ..where((s) => s.actionId.isInQuery(actionIds))
+          ..orderBy([
+            (s) => OrderingTerm(expression: s.actionId),
+            (s) => OrderingTerm(expression: s.sequence),
+          ]))
+        .get();
   }
 
   /// Where each Miss in the run lifted off: its last Touch Sample, in
