@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
+import 'package:hands/balloon_touch/pop_sound.dart';
 import 'package:hands/models.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
@@ -22,6 +23,20 @@ class FakeWakelock extends WakelockPlusPlatformInterface {
 }
 
 final wakelock = FakeWakelock();
+
+class FakePopSound implements PopSound {
+  @override
+  Future<bool> prepare(String patientId) async => true;
+  @override
+  Future<void> setEnabled(String patientId, bool enabled) async {}
+  @override
+  Future<void> play() async {}
+  @override
+  Future<void> playCompletion() async {}
+
+  @override
+  Future<void> dispose() async {}
+}
 
 /// What the OT has set for a synthetic Patient, as the tablet downloads it.
 PatientState evelynState() => (
@@ -94,6 +109,8 @@ Future<HandsDatabase> pumpApp(
   Size size = const Size(1280, 800),
   bool plan = false,
 ]) async {
+  popSoundFactory = FakePopSound.new;
+  addTearDown(() => popSoundFactory = DevicePopSound.new);
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);

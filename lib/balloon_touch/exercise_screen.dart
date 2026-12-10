@@ -3,15 +3,16 @@ import 'dart:math';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Action;
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../database.dart';
 import '../theme.dart';
 import 'balloon_illustration.dart';
+import 'coastal_journey.dart';
 import 'exercise_demo.dart';
 import 'hub_screen.dart';
+import 'pop_sound.dart';
 import 'run_summary_screen.dart';
 import 'session.dart';
 
@@ -34,6 +35,43 @@ class _ExerciseScreenState extends State<ExerciseScreen>
     with SingleTickerProviderStateMixin {
   Session get _session => widget.session;
   final _balloonKey = GlobalKey();
+  final _sound = popSoundFactory();
+  bool _soundEnabled = true;
+  bool _soundSetupDone = false;
+
+  Future<void> _prepareSound() async {
+    bool enabled;
+    try {
+      enabled = await _sound.prepare(_session.patientId);
+    } catch (_) {
+      enabled = true;
+    }
+    if (mounted) {
+      setState(() {
+        _soundEnabled = enabled;
+        _soundSetupDone = true;
+      });
+    }
+  }
+
+  Future<void> _toggleSound() async {
+    final enabled = !_soundEnabled;
+    setState(() => _soundEnabled = enabled);
+    try {
+      await _sound.setEnabled(_session.patientId, enabled);
+    } catch (_) {
+      /* Continue with the current choice. */
+    }
+  }
+
+  Future<void> _playPop() async {
+    if (!_soundEnabled) return;
+    try {
+      await _sound.play();
+    } catch (_) {
+      /* Keep visual feedback. */
+    }
+  }
 
   late final AppLifecycleListener _lifecycle;
 
@@ -53,15 +91,16 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   /// off.
   final _markers = <(int, Offset)>[];
   var _markerIds = 0;
-  Timer? _announce;
 
   /// Holds the summary back for the last Pop's burst.
   Timer? _toSummary;
+  Timer? _arrivalSound;
 
   @override
   void initState() {
     super.initState();
     // The screen stays on, and the system bars out of reach, for the run.
+    unawaited(_prepareSound());
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // Leaving the foreground pauses a running Exercise Run, as in the demo.
@@ -81,8 +120,9 @@ class _ExerciseScreenState extends State<ExerciseScreen>
 
   @override
   void dispose() {
-    _announce?.cancel();
     _toSummary?.cancel();
+    _arrivalSound?.cancel();
+    unawaited(_sound.dispose());
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _life.dispose();
@@ -130,6 +170,10 @@ class _ExerciseScreenState extends State<ExerciseScreen>
           runs: database.runs,
           missLiftOffs: database.missLiftOffs,
           runId: session.exerciseRun.id,
+          patientId: session.patientId,
+          loadPlanStreak: database.currentPlanStreak,
+          showPatientResult: true,
+          celebrate: session.status == SessionStatus.completed,
           // To My progress on a fresh hub.
           onBack: () => navigator.pushAndRemoveUntil(
             MaterialPageRoute<void>(
@@ -187,7 +231,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
 
   // The Session labels each Action and applies the popping rule.
   void _down(PointerDownEvent event) {
-    if (event.buttons & kPrimaryButton == 0) return;
+    if (!_soundSetupDone || event.buttons & kPrimaryButton == 0) return;
     setState(
       () => _session.touchDown(
         event.pointer,
@@ -210,6 +254,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
         onBody: _onBody(event.position),
       )) {
         case ActionOutcome.pop:
+          unawaited(_playPop());
           _burst = (
             center: trial!.center,
             bodyWidth: trial.bodyWidth,
@@ -217,19 +262,20 @@ class _ExerciseScreenState extends State<ExerciseScreen>
           );
         case ActionOutcome.miss:
           _markers.add((_markerIds++, event.localPosition));
-          _announce?.cancel();
-          _announce = Timer(HandsMotion.missAnnounce, () {
-            if (!mounted) return;
-            SemanticsService.sendAnnouncement(
-              View.of(context),
-              _missLabel(_session.exerciseRun.misses),
-              Directionality.of(context),
-            );
-          });
         case ActionOutcome.overlappingTouch || null:
       }
     });
     if (_session.status == SessionStatus.completed) {
+      // The boat reaches the lighthouse after the journey step; play a
+      // separate gentle arrival cue only if sound is still enabled.
+      _arrivalSound = Timer(
+        _reduceMotion ? Duration.zero : HandsMotion.journeyStep,
+        () {
+          if (mounted && _soundEnabled) {
+            unawaited(_sound.playCompletion().catchError((Object _) {}));
+          }
+        },
+      );
       _toSummary = Timer(HandsMotion.lastPop, _showSummary);
     }
   }
@@ -272,26 +318,48 @@ class _ExerciseScreenState extends State<ExerciseScreen>
                 HandsSizes.stageInset,
                 HandsSizes.stageInset,
               ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: HandsGradients.stage,
-                  borderRadius: radius,
-                ),
-                child: ClipRRect(
-                  borderRadius: radius,
-                  // Only touches in the play area are Actions, and their
-                  // positions are relative to its top-left.
-                  child: Listener(
-                    onPointerDown: _down,
-                    onPointerMove: _move,
-                    onPointerUp: _up,
-                    onPointerCancel: (event) =>
-                        setState(() => _session.touchCancel(event.pointer)),
-                    behavior: HitTestBehavior.translucent,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) =>
-                          _play(constraints.biggest, pressed),
-                    ),
+              child: ClipRRect(
+                borderRadius: radius,
+                child: LayoutBuilder(
+                  builder: (context, bounds) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      TickerMode(
+                        enabled: !_paused,
+                        child: IgnorePointer(
+                          child: CoastalExerciseBackdrop(
+                            completedTrials:
+                                _session.exerciseRun.completedTrials,
+                            balloonCount: _session.exerciseRun.balloonCount,
+                          ),
+                        ),
+                      ),
+                      // Only the sky records attempts; the sea is decorative.
+                      Positioned.fill(
+                        bottom:
+                            bounds.maxHeight *
+                            CoastalExerciseBackdrop.seaFraction,
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: Colors.transparent,
+                          ),
+                          child: Listener(
+                            key: const ValueKey('coastal-play-area'),
+                            onPointerDown: _down,
+                            onPointerMove: _move,
+                            onPointerUp: _up,
+                            onPointerCancel: (event) => setState(
+                              () => _session.touchCancel(event.pointer),
+                            ),
+                            behavior: HitTestBehavior.translucent,
+                            child: LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  _play(constraints.biggest, pressed),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -305,6 +373,9 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   Widget _play(Size area, bool pressed) {
     // Like the demo, pausing drops the balloon until the run resumes.
     if (_paused) return const SizedBox.expand();
+    if (!_soundSetupDone) {
+      return const Center(child: Text('Preparing exercise…'));
+    }
     // Like the demo, a balloon appears once the area has a size.
     if (_burst == null) _session.presentNextTrial(area);
     final trial = _session.exerciseRun.activeTrial;
@@ -440,112 +511,42 @@ class _ExerciseScreenState extends State<ExerciseScreen>
     );
   }
 
-  /// The logo, the progress pill with the Miss chip, and Pause. The band
-  /// grows when the chip drops below the pill.
+  /// The controls and accessible progress above the exercise scene.
   Widget _band(ExerciseRun run) => Padding(
     padding: const EdgeInsets.symmetric(
-      horizontal: HandsSizes.runBandPadH,
-      vertical: (HandsSizes.runBandH - HandsSizes.runPillH) / 2,
+      horizontal: HandsSizes.stageInset,
+      vertical: HandsSizes.gapS,
     ),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        // A wider centre fits the chip beside the pill. If even that is too
-        // narrow, the chip drops below rather than squeezing either, and the
-        // columns stay equal so the controls keep their size.
-        final oneLine =
-            constraints.maxWidth * 3 / 7 >=
-            HandsSizes.runPillMinW +
-                HandsSizes.runGroupGap +
-                HandsSizes.missChipW;
-        final side = oneLine ? 2 : 1, centre = oneLine ? 3 : 1;
-        const pill = BoxConstraints(maxWidth: HandsSizes.runPillW);
-        final chip = _missChip(run.misses);
-        return Row(
-          children: [
-            Expanded(
-              flex: side,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Image.asset(
-                  'assets/logos/carle-health-white.png',
-                  height: HandsSizes.runLogoH,
-                  semanticLabel: 'Carle Health',
-                ),
-              ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Image.asset(
+              'assets/logos/carle-health-white.png',
+              height: HandsSizes.runLogoH,
+              semanticLabel: 'Carle Health',
             ),
-            Expanded(
-              flex: centre,
-              child: oneLine
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: HandsSizes.runGroupGap,
-                      children: [
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: pill,
-                            child: _progressPill(run),
-                          ),
-                        ),
-                        chip,
-                      ],
-                    )
-                  : Column(
-                      spacing: HandsSizes.runGroupGap,
-                      children: [
-                        ConstrainedBox(
-                          constraints: pill,
-                          child: _progressPill(run),
-                        ),
-                        chip,
-                      ],
-                    ),
-            ),
-            // The app is landscape only; this keeps a portrait window from
-            // overflowing.
-            Expanded(
-              flex: side,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
-                child: _pauseButton(),
-              ),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-
-  /// The run's Miss count, so a Patient sees that Misses count.
-  Widget _missChip(int misses) => Semantics(
-    label: _missLabel(misses),
-    excludeSemantics: true,
-    child: Container(
-      height: HandsSizes.runPillH,
-      padding: const EdgeInsets.symmetric(horizontal: HandsSizes.missChipPadH),
-      decoration: BoxDecoration(
-        color: HandsColors.white,
-        borderRadius: BorderRadius.circular(HandsSizes.radiusPill),
-        boxShadow: const [
-          BoxShadow(
-            color: HandsColors.shadow,
-            blurRadius: 16,
-            offset: Offset(0, 4),
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: HandsSizes.missChipGap,
-        children: [
-          CustomPaint(
-            size: const Size.square(HandsSizes.missIcon),
-            painter: _MissIconPainter(),
+        ),
+        Semantics(
+          label:
+              '${run.completedTrials} of ${run.balloonCount} balloons completed',
+          excludeSemantics: true,
+          child: Text(
+            '${run.completedTrials} of ${run.balloonCount} balloons',
+            style: HandsText.buttonSmall.copyWith(color: HandsColors.white),
           ),
-          _MissCount(misses, bump: _reduceMotion ? 0 : _markerIds),
-          Text(misses == 1 ? 'miss' : 'misses', style: HandsText.missWord),
-        ],
-      ),
+        ),
+        IconButton(
+          tooltip: _soundEnabled ? 'Mute pop sound' : 'Enable pop sound',
+          onPressed: _soundSetupDone ? _toggleSound : null,
+          color: HandsColors.white,
+          icon: Icon(_soundEnabled ? Icons.volume_up : Icons.volume_off),
+        ),
+        const SizedBox(width: HandsSizes.panelGap),
+        _pauseButton(),
+      ],
     ),
   );
 
@@ -555,8 +556,11 @@ class _ExerciseScreenState extends State<ExerciseScreen>
       backgroundColor: HandsColors.white,
       foregroundColor: HandsColors.tealDeep,
       disabledBackgroundColor: HandsColors.onTealLine,
-      minimumSize: const Size(0, HandsSizes.runPillH),
-      padding: const EdgeInsets.symmetric(horizontal: HandsSizes.pausePadH),
+      minimumSize: const Size(0, HandsSizes.minTouch),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+      ),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -564,50 +568,6 @@ class _ExerciseScreenState extends State<ExerciseScreen>
       children: [
         const Icon(Icons.pause, size: HandsSizes.pauseIcon),
         Text('Pause', style: HandsText.buttonSmall),
-      ],
-    ),
-  );
-
-  Widget _progressPill(ExerciseRun run) => Container(
-    height: HandsSizes.runPillH,
-    padding: const EdgeInsets.symmetric(horizontal: HandsSizes.runPillPadH),
-    decoration: BoxDecoration(
-      color: HandsColors.white,
-      borderRadius: BorderRadius.circular(HandsSizes.radiusPill),
-      boxShadow: const [
-        BoxShadow(
-          color: HandsColors.shadow,
-          blurRadius: 16,
-          offset: Offset(0, 4),
-        ),
-      ],
-    ),
-    child: Row(
-      spacing: HandsSizes.panelGap,
-      children: [
-        Text(
-          '${run.completedTrials} of ${run.balloonCount}',
-          style: HandsText.runCount,
-        ),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(HandsSizes.radiusPill),
-            child: Container(
-              height: HandsSizes.runBarH,
-              color: HandsColors.panel,
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: run.completedTrials / run.balloonCount,
-                heightFactor: 1,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: HandsGradients.brandButton,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
       ],
     ),
   );
@@ -834,67 +794,6 @@ class _BurstPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BurstPainter old) =>
       old.t != t || old.bodyWidth != bodyWidth || old.floatAt != floatAt;
-}
-
-String _missLabel(int misses) => '$misses ${misses == 1 ? 'miss' : 'misses'}';
-
-/// The Miss chip's icon: a coral ring around a dot.
-class _MissIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    canvas
-      ..drawCircle(
-        c,
-        8.5,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = HandsColors.coral,
-      )
-      ..drawCircle(c, 3.5, Paint()..color = HandsColors.coral);
-  }
-
-  @override
-  bool shouldRepaint(_MissIconPainter old) => false;
-}
-
-/// The Miss chip's number. Each new count, unless [bump] is off, springs
-/// from 1.45 times in coral back to ink.
-class _MissCount extends StatelessWidget {
-  const _MissCount(this.misses, {required this.bump});
-
-  final int misses;
-
-  /// Lift-off Misses so far; each new one replays the bump, and 0 shows none.
-  final int bump;
-
-  Widget _text(Color color) => ConstrainedBox(
-    constraints: const BoxConstraints(minWidth: 14),
-    child: Text(
-      '$misses',
-      textAlign: TextAlign.center,
-      style: HandsText.missCount.copyWith(color: color),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => bump == 0
-      ? _text(HandsColors.ink)
-      : _Once(
-          key: ValueKey(bump),
-          duration: HandsMotion.missBump,
-          onDone: () {},
-          builder: (context, t) {
-            final k = _spring.transform(t);
-            return Transform.scale(
-              scale: 1.45 - 0.45 * k,
-              child: _text(
-                Color.lerp(HandsColors.coral, HandsColors.ink, k.clamp(0, 1))!,
-              ),
-            );
-          },
-        );
 }
 
 /// A Miss's soft coral ripple, as in miss-marker-spec.md: two rings spread

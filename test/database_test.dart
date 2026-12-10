@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/balloon_touch/session.dart';
 import 'package:hands/database.dart';
 import 'package:hands/models.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import 'test_app.dart';
 
@@ -306,19 +307,20 @@ void main() {
     expect(session.unsavedActions, hasLength(1));
   });
 
-  test('a version 1 database is rebuilt on upgrade', () async {
+  test('an unrecognised version 1 database is not deleted', () async {
+    final raw = sqlite.sqlite3.openInMemory();
+    raw.execute('CREATE TABLE exercise_runs (id TEXT NOT NULL PRIMARY KEY)');
+    raw.execute("INSERT INTO exercise_runs VALUES ('keep-me')");
+    raw.execute('PRAGMA user_version = 1');
     final db = HandsDatabase(
-      NativeDatabase.memory(
-        setup: (raw) => raw
-          ..execute('CREATE TABLE exercise_runs (id TEXT NOT NULL PRIMARY KEY)')
-          ..execute('PRAGMA user_version = 1'),
-      ),
+      NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
     );
+    addTearDown(raw.close);
     addTearDown(db.close);
 
-    await db.saveSession(playedSession(await pairTablet(db))..stop());
-
-    expect(await db.runs(), hasLength(1));
+    await expectLater(db.launch(), throwsStateError);
+    expect(raw.select('SELECT id FROM exercise_runs').single['id'], 'keep-me');
+    expect(raw.select('PRAGMA user_version').single.values.single, 1);
   });
 
   test('clearAll deletes every row, including the Patient', () async {

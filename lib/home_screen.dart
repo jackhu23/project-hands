@@ -51,8 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<_HeaderData?> _loadHeader() async {
     final state = await database.cachedPatientState();
-    if (state == null) return null;
-    final runs = await database.select(database.exerciseRuns).get();
+    if (state == null || state.profile.patientId != patientId) return null;
+    final runs = await database.runsForPatient(patientId);
     return (
       profile: state.profile,
       streak: streak(state.planHistory, runs, DateTime.now()),

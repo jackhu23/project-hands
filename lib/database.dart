@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import 'balloon_touch/session.dart';
 import 'models.dart';
+import 'plan_rules.dart';
 
 part 'database.g.dart';
 
@@ -198,6 +199,9 @@ typedef RunRecord = ({
   List<PauseRow> pauses,
 });
 
+/// Current plan-day streak; a missing plan is distinct from zero days.
+typedef PatientPlanStreak = ({bool hasPlan, int? days});
+
 /// The on-device database (ADR 0002).
 @DriftDatabase(
   tables: [
@@ -222,26 +226,54 @@ class HandsDatabase extends _$HandsDatabase {
   /// The app's database file, in the app's sandbox.
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
+  /// Current streak for the cached patient only. Runs are joined to their
+  /// Sessions so a previous patient's local runs cannot affect this result.
+  Future<PatientPlanStreak?> currentPlanStreak(
+    String patientId, {
+    DateTime? today,
+  }) async {
+    final state = await cachedPatientState();
+    if (state == null || state.profile.patientId != patientId) return null;
+    final runs = await runsForPatient(patientId);
+    final now = today ?? DateTime.now();
+    final progress = planProgress(state.planHistory, runs, now);
+    if (progress.day == PlanDay.noPlan) return (hasPlan: false, days: null);
+    return (hasPlan: true, days: streak(state.planHistory, runs, now).days);
+  }
+
+  /// Only runs belonging to this patient can contribute to their progress.
+  Future<List<ExerciseRunRow>> runsForPatient(String patientId) async {
+    final query = select(exerciseRuns).join([
+      innerJoin(sessions, sessions.id.equalsExp(exerciseRuns.sessionId)),
+    ])..where(sessions.patientId.equals(patientId));
+    return [for (final row in await query.get()) row.readTable(exerciseRuns)];
+  }
+
   @override
-  int get schemaVersion => 3;
+  // Earlier prototypes used both versions 3 and 4 for different schemas.
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) {
-        // shortcut: no release had shipped and only synthetic data existed,
-        // so version 1's rows are dropped.
-        for (final table in allTables.toList().reversed) {
-          await m.deleteTable(table.actualTableName);
-        }
-        await m.createAll();
-        return;
+        // Do not destroy older records without a validated migration.
+        throw StateError('Database version $from needs a safe migration.');
       }
-      if (from < 3) {
+      if (from > to) {
+        throw StateError('Cannot open a newer database version $from.');
+      }
+      // A levels prototype also used versions 3 and 4, without the pairing
+      // tables. Preserve its tables and data; add only what is missing.
+      await transaction(() async {
         for (final table in _otSetTables) {
-          await m.createTable(table);
+          final existing = await customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            variables: [Variable.withString(table.actualTableName)],
+          ).getSingleOrNull();
+          if (existing == null) await m.createTable(table);
         }
-      }
+      });
     },
   );
 
@@ -559,6 +591,11 @@ class HandsDatabase extends _$HandsDatabase {
 
   /// Ended Exercise Runs with their Trials, Actions and pauses, newest
   /// first. Touch Samples are left in the database.
+  /// Patient recorded on the selected run's Session.
+  Future<String?> patientForRun(String sessionId) async => (await (select(
+    sessions,
+  )..where((s) => s.id.equals(sessionId))).getSingleOrNull())?.patientId;
+
   Future<List<RunRecord>> runs() async {
     // shortcut: loads every Trial, Action and pause on the device; query
     // per run once histories run to thousands of Exercise Runs.

@@ -251,6 +251,9 @@ abstract final class HandsSizes {
   static const missChipGap = 10.0;
   static const missIcon = 22.0;
   static const missMarker = 80.0;
+  // Coastal journey progress banner.
+  static const journeyHeight = 64.0;
+  static const journeyLabelGap = 8.0;
 
   // Pause overlay (run-stage mockup)
   static const pauseButtonW = 460.0;
@@ -343,7 +346,9 @@ abstract final class HandsMotion {
   static const summaryStagger = Duration(milliseconds: 60);
   static const barsGrow = Duration(milliseconds: 400);
   static const select = Duration(milliseconds: 150);
-  static const lastPop = Duration(milliseconds: 500); // before the summary
+  static const lastPop = Duration(milliseconds: 1200); // before the summary
+  // The boat arrives before the last Pop opens the summary.
+  static const journeyStep = Duration(milliseconds: 400);
   // Rapid Misses make one announcement, not one each.
   static const missAnnounce = Duration(milliseconds: 1200);
   // Whole cycles of every idle float layer (3.4, 6.2 and 4.6 s), so it loops seamlessly.

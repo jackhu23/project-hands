@@ -10,11 +10,18 @@ import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
 import 'history_screen.dart';
 import 'metrics.dart';
+import 'patient_result_screen.dart';
 import 'session.dart';
 
 /// A Run summary and where each Miss lifted off, as a share of the play
 /// area's width and height.
-typedef _Loaded = ({RunSummary summary, List<({int trial, Offset at})> misses});
+typedef _Loaded = ({
+  RunSummary summary,
+  int completed,
+  String? patientId,
+  PatientPlanStreak? planStreak,
+  List<({int trial, Offset at})> misses,
+});
 
 /// Shown while the run loads, in the shape of a real one.
 final _placeholder = (
@@ -52,6 +59,9 @@ final _placeholder = (
     levelAccuracy: null,
     levelReactionTime: null,
   ),
+  completed: 10,
+  patientId: null,
+  planStreak: null,
   misses: const <({int trial, Offset at})>[],
 );
 
@@ -78,6 +88,11 @@ class RunSummaryScreen extends StatefulWidget {
     this.onBack,
     this.onBackToPlan,
     this.onGoAgain,
+    this.patientId,
+    this.patientForSession,
+    this.loadPlanStreak,
+    this.showPatientResult = false,
+    this.celebrate = false,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
@@ -85,6 +100,12 @@ class RunSummaryScreen extends StatefulWidget {
   final Future<List<RunRecord>> Function() runs;
   final MissLiftOffs missLiftOffs;
   final String runId;
+  final String? patientId;
+  final Future<String?> Function(String sessionId)? patientForSession;
+
+  /// Current streak, not the streak as it stood on the run's historical date.
+  final Future<PatientPlanStreak?> Function(String patientId)? loadPlanStreak;
+  final bool showPatientResult, celebrate;
 
   /// Where the header Back goes, read out.
   final String backLabel;
@@ -117,6 +138,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     value: 1,
   );
   ExerciseRunRow? _run;
+  _Loaded? _result;
+  bool _details = false;
 
   /// The selected Trial's number.
   int? _selected;
@@ -132,8 +155,26 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     final r = runs.where((r) => r.run.id == widget.runId).firstOrNull;
     if (r == null) return null;
     final area = Size(r.run.areaWidth, r.run.areaHeight);
+    final patientId =
+        widget.patientId ??
+        await widget.patientForSession?.call(r.run.sessionId);
+    PatientPlanStreak? planStreak;
+    if (widget.showPatientResult && patientId != null) {
+      try {
+        planStreak = await widget.loadPlanStreak
+            ?.call(patientId)
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // A failed streak query must not hide the saved result.
+      }
+    }
     return (
       summary: summarizeRun(r, runs),
+      patientId: patientId,
+      planStreak: planStreak,
+      completed: r.trials
+          .where((t) => t.status == TrialStatus.completed)
+          .length,
       misses: [
         for (final m in await widget.missLiftOffs(r.run.id))
           (
@@ -145,7 +186,10 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   void _onLoaded(_Loaded? loaded) {
-    setState(() => _run = loaded?.summary.run);
+    setState(() {
+      _run = loaded?.summary.run;
+      _result = loaded;
+    });
     if (loaded != null &&
         widget.onGoAgain != null &&
         !MediaQuery.disableAnimationsOf(context)) {
@@ -171,47 +215,64 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
       setState(() => _selected = _selected == number ? null : number);
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    // The system back goes where the header's Back does.
-    canPop: widget.onBack == null,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _back();
-    },
-    child: Scaffold(
-      body: Column(
-        children: [
-          GradientHeader(
-            eyebrow: 'RUN SUMMARY',
-            title: _run == null ? '' : '${_run!.exercise} results',
-            subtitle: _subtitle,
-            semanticsLabel: _headerLabel,
-            backLabel: widget.backLabel,
-            onBack: _back,
-          ),
-          Expanded(
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  HandsSizes.pagePadH,
-                  HandsSizes.summaryPadTop,
-                  HandsSizes.pagePadH,
-                  HandsSizes.summaryPadBottom,
-                ),
-                child: LoadingSection<_Loaded?>(
-                  load: _load,
-                  placeholder: _placeholder,
-                  onLoaded: _onLoaded,
-                  builder: (_, loaded) =>
-                      loaded == null ? _notFound() : _body(loaded),
+  Widget build(BuildContext context) {
+    final result = _result;
+    if (widget.showPatientResult && !_details && result != null) {
+      final summary = result.summary;
+      return PatientResultScreen(
+        patientId: result.patientId ?? 'Unavailable',
+        completed: result.completed,
+        planned: summary.run.balloonCount,
+        planStreak: result.planStreak,
+        isComplete: summary.completed,
+        celebrate: widget.celebrate,
+        onBack: widget.onBackToPlan ?? _back,
+        onSystemBack: _back,
+        onDetails: () => setState(() => _details = true),
+      );
+    }
+    return PopScope(
+      // The system back goes where the header's Back does.
+      canPop: widget.onBack == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        body: Column(
+          children: [
+            GradientHeader(
+              eyebrow: 'RUN SUMMARY',
+              title: _run == null ? '' : '${_run!.exercise} results',
+              subtitle: _subtitle,
+              semanticsLabel: _headerLabel,
+              backLabel: widget.backLabel,
+              onBack: _back,
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    HandsSizes.pagePadH,
+                    HandsSizes.summaryPadTop,
+                    HandsSizes.pagePadH,
+                    HandsSizes.summaryPadBottom,
+                  ),
+                  child: LoadingSection<_Loaded?>(
+                    load: _load,
+                    placeholder: _placeholder,
+                    onLoaded: _onLoaded,
+                    builder: (_, loaded) =>
+                        loaded == null ? _notFound() : _body(loaded),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _notFound() => Center(
     child: Column(
