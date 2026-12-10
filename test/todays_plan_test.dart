@@ -291,7 +291,8 @@ void main() {
     await openHome(tester, db);
     expect(find.text('+1'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 2));
+    // Still, not the animated 3.2 s: it is gone just after 3 s.
+    await tester.pump(const Duration(milliseconds: 1100));
     expect(find.text('+1'), findsNothing);
   });
 
@@ -369,17 +370,16 @@ void main() {
     expect(find.text(note), findsOneWidget);
   });
 
-  testWidgets('shows a skeleton, not the copy, before the cache loads', (
+  testWidgets('shows skeletons on the first frame, before the cache loads', (
     tester,
   ) async {
-    // Nothing is paired yet, so there is no cached state to show.
-    final backend = (await _backend(tester, db));
+    await pumpApp(tester, db, _size);
+    final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
     await tester.pumpWidget(
       MaterialApp(
         home: HomeScreen(database: db, backend: backend, patientId: 'P-001'),
       ),
     );
-    await settle(tester);
 
     expect(find.text("Today's plan"), findsOneWidget);
     expect(find.text("Your therapist hasn't set a plan yet"), findsNothing);
@@ -388,6 +388,45 @@ void main() {
       find.byWidgetPredicate((w) => w is Skeletonizer && w.enabled),
       findsAtLeastNWidgets(3),
     );
+    await settle(tester);
+  });
+
+  testWidgets('with nothing cached, Home falls back to the no-Plan copy', (
+    tester,
+  ) async {
+    final backend = await _backend(tester, db); // clears the cache
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(database: db, backend: backend, patientId: 'P-001'),
+      ),
+    );
+    await settle(tester);
+
+    expect(find.text("Your therapist hasn't set a plan yet"), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is Skeletonizer && w.enabled),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Home reloads when the app resumes', (tester) async {
+    await openHome(tester, db);
+    expect(find.text('Done'), findsNothing);
+
+    await completedRun(db, 1, 1);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await settle(tester);
+
+    expect(find.text('All done for today'), findsOneWidget);
   });
 
   testWidgets('every state fits every tablet size', (tester) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -63,11 +65,12 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  late Future<_HeaderData?> _header = _loadHeader();
-
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// What Home last loaded; null while loading or with nothing cached.
   _HeaderData? _last;
+
+  /// Whether the first load has finished, so "nothing cached" isn't loading.
+  bool _loaded = false;
 
   /// Shows the "+1" beside the Streak badge until it finishes.
   bool _plusOne = false;
@@ -75,11 +78,52 @@ class _HomeScreenState extends State<HomeScreen> {
   HandsDatabase get database => widget.database;
   String get patientId => widget.patientId;
 
-  Future<_HeaderData?> _loadHeader() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_reload());
+  }
+
+  Animation<double>? _covered;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Home shows again once whatever covered it has gone.
+    final a = ModalRoute.of(context)?.secondaryAnimation;
+    if (a == _covered) return;
+    _covered?.removeStatusListener(_onCovered);
+    _covered = a?..addStatusListener(_onCovered);
+  }
+
+  void _onCovered(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) unawaited(_reload());
+  }
+
+  @override
+  void dispose() {
+    _covered?.removeStatusListener(_onCovered);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// A tablet left on Home overnight must not show yesterday's Plan.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_reload());
+  }
+
+  Future<void> _reload() async {
     final state = await database.cachedPatientState();
     if (state == null) {
-      if (mounted && _last != null) setState(() => _last = null);
-      return null;
+      if (mounted) {
+        setState(() {
+          _last = null;
+          _loaded = true;
+        });
+      }
+      return;
     }
     final runs = await database.select(database.exerciseRuns).get();
     final now = DateTime.now();
@@ -89,25 +133,20 @@ class _HomeScreenState extends State<HomeScreen> {
       progress: planProgress(state.planHistory, runs, now),
       nextPlanDay: nextPlanDayName(state.planHistory.lastOrNull?.plan, now),
     );
-    // The "+1" plays the first time Home sees today's Plan finished.
+    // The "+1" plays the first time Home sees today's Plan finished, and
+    // only while Home shows: not under the Run summary it just opened.
     final play =
         mounted &&
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
         data.streak.advancedToday &&
         await database.claimPlusOne(state.profile.patientId, now);
     if (mounted) {
       setState(() {
         _last = data;
+        _loaded = true;
         if (play) _plusOne = true;
       });
     }
-    return data;
-  }
-
-  void _reload() {
-    final header = _loadHeader();
-    setState(() {
-      _header = header;
-    });
   }
 
   Future<void> _startItem(PlanItem item) async {
@@ -118,12 +157,12 @@ class _HomeScreenState extends State<HomeScreen> {
       balloonCount: item.trials,
       difficultyLevel: item.difficultyLevel,
     );
-    if (mounted) _reload();
+    if (mounted) await _reload();
   }
 
   Future<void> _refresh() async {
     await widget.onRefresh?.call();
-    if (mounted) _reload();
+    if (mounted) await _reload();
   }
 
   /// Opens [page], and refreshes the header when the Patient comes back: a
@@ -132,26 +171,20 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => page()));
     if (!mounted) return;
-    final header = _loadHeader();
-    setState(() {
-      _header = header;
-    });
+    unawaited(_reload());
   }
 
   Future<void> _clearAll(BuildContext context) async {
     await database.clearAll();
     if (!context.mounted) return;
-    final header = _loadHeader();
-    setState(() {
-      _header = header;
-    });
+    unawaited(_reload());
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('All data cleared')));
   }
 
   /// [card], as a skeleton while Home loads; still tappable.
   Widget _skeleton(Widget card) =>
-      Skeletonizer(enabled: _last == null, ignorePointers: false, child: card);
+      Skeletonizer(enabled: !_loaded, ignorePointers: false, child: card);
 
   @override
   Widget build(BuildContext context) {
@@ -211,29 +244,27 @@ class _HomeScreenState extends State<HomeScreen> {
                 left: 0,
                 right: 0,
                 top: 0,
-                child: FutureBuilder(
-                  future: _header,
-                  builder: (context, snapshot) => _Hero(
-                    height: heroH,
-                    header: snapshot.data,
-                    plusOne: _plusOne,
-                    onPlusOneDone: () => setState(() => _plusOne = false),
-                    onStart: _startItem,
-                    onProfile: () => _open(
-                      context,
-                      () => ProfileScreen(
-                        database: database,
-                        backend: widget.backend,
-                      ),
+                child: _Hero(
+                  height: heroH,
+                  header: _last,
+                  loaded: _loaded,
+                  plusOne: _plusOne,
+                  onPlusOneDone: () => setState(() => _plusOne = false),
+                  onStart: _startItem,
+                  onProfile: () => _open(
+                    context,
+                    () => ProfileScreen(
+                      database: database,
+                      backend: widget.backend,
                     ),
-                    onTherapist: () => _open(
-                      context,
-                      () => const _PlaceholderPage('My therapist'),
-                    ),
-                    // Compiled out of release builds, so a Patient can't wipe
-                    // their history.
-                    onClearAll: kDebugMode ? () => _clearAll(context) : null,
                   ),
+                  onTherapist: () => _open(
+                    context,
+                    () => const _PlaceholderPage('My therapist'),
+                  ),
+                  // Compiled out of release builds, so a Patient can't wipe
+                  // their history.
+                  onClearAll: kDebugMode ? () => _clearAll(context) : null,
                 ),
               ),
               Positioned(
@@ -309,6 +340,7 @@ class _Hero extends StatelessWidget {
   const _Hero({
     required this.height,
     required this.header,
+    required this.loaded,
     required this.plusOne,
     required this.onPlusOneDone,
     required this.onStart,
@@ -319,6 +351,9 @@ class _Hero extends StatelessWidget {
 
   final double height;
   final _HeaderData? header;
+
+  /// False while Home first loads; with [header] null after, nothing is cached.
+  final bool loaded;
   final bool plusOne;
   final VoidCallback onPlusOneDone;
   final void Function(PlanItem item) onStart;
@@ -328,7 +363,9 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final date = DateFormat('EEEE · d MMMM').format(DateTime.now());
-    final progress = header?.progress;
+    final progress =
+        header?.progress ??
+        (loaded ? const PlanProgress(PlanDay.noPlan, [], []) : null);
     final done = progress != null && allDone(progress);
     final subline = planSubline(
       progress,
@@ -383,7 +420,7 @@ class _Hero extends StatelessWidget {
                           Flexible(
                             child: _PatientChip(h.profile, onTap: onProfile),
                           )
-                        else
+                        else if (!loaded)
                           const Flexible(child: _PatientChipSkeleton()),
                         Flexible(child: _TherapistButton(onTherapist)),
                       ],

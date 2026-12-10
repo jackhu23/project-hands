@@ -628,14 +628,15 @@ class HandsDatabase extends _$HandsDatabase {
     final today =
         '${d.year}-${d.month.toString().padLeft(2, '0')}-'
         '${d.day.toString().padLeft(2, '0')}';
-    final row = await (select(
-      patients,
-    )..where((p) => p.id.equals(patientId))).getSingleOrNull();
-    if (row == null || row.plusOnePlayedOn == today) return false;
-    await (update(patients)..where((p) => p.id.equals(patientId))).write(
-      PatientsCompanion(plusOnePlayedOn: Value(today)),
-    );
-    return true;
+    // One UPDATE, so overlapping loads can't both win.
+    final changed =
+        await (update(patients)..where(
+              (p) =>
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNotValue(today) |
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNull(),
+            ))
+            .write(PatientsCompanion(plusOnePlayedOn: Value(today)));
+    return changed == 1;
   }
 
   /// Deletes every row, including the Patient: the debug "Clear all data"
