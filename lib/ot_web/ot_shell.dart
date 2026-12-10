@@ -362,47 +362,52 @@ class _PatientSidebarState extends State<PatientSidebar> {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) => _onSearchKey(matches, node, event),
-      child: SizedBox(
-        height: HandsSizes.webInputH,
-        child: TextField(
-          controller: _search,
-          focusNode: widget.searchFocus,
-          style: HandsText.webInput,
-          // Enter opens the picked Patient, and search keeps focus.
-          onSubmitted: (_) {
-            final h = _highlight;
-            if (h != null && h < matches.length) {
-              widget.onOpen(matches[h].profile.patientId);
-            }
-          },
-          onEditingComplete: () {},
-          onChanged: (text) =>
-              setState(() => _highlight = text.trim().isEmpty ? null : 0),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: HandsColors.white,
-            hintText: 'Search Patients',
-            hintStyle: HandsText.webHint,
-            contentPadding: EdgeInsets.zero,
-            border: border,
-            enabledBorder: border,
-            focusedBorder: border.copyWith(
-              borderSide: const BorderSide(
-                color: HandsColors.redOnTeal,
-                width: 2,
+      child: Semantics(
+        label: 'Search Patients',
+        child: SizedBox(
+          height: HandsSizes.webInputH,
+          child: TextField(
+            controller: _search,
+            focusNode: widget.searchFocus,
+            style: HandsText.webInput,
+            // Enter opens the picked Patient, and search keeps focus.
+            onSubmitted: (_) {
+              final h = _highlight;
+              if (h != null && h < matches.length) {
+                widget.onOpen(matches[h].profile.patientId);
+              }
+            },
+            onEditingComplete: () {},
+            onChanged: (text) =>
+                setState(() => _highlight = text.trim().isEmpty ? null : 0),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: HandsColors.white,
+              // The Semantics label names the field, even once the hint hides.
+              hint: ExcludeSemantics(
+                child: Text('Search Patients', style: HandsText.webHint),
               ),
+              contentPadding: EdgeInsets.zero,
+              border: border,
+              enabledBorder: border,
+              focusedBorder: border.copyWith(
+                borderSide: const BorderSide(
+                  color: HandsColors.redOnTeal,
+                  width: 2,
+                ),
+              ),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(14),
+                child: lineIcon(searchIcon, HandsColors.inkMuted, 20),
+              ),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      onPressed: _clear,
+                      icon: lineIcon(closeIcon, HandsColors.inkMuted, 20),
+                    ),
             ),
-            prefixIcon: Padding(
-              padding: const EdgeInsets.all(14),
-              child: lineIcon(searchIcon, HandsColors.inkMuted, 20),
-            ),
-            suffixIcon: _search.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Clear search',
-                    onPressed: _clear,
-                    icon: lineIcon(closeIcon, HandsColors.inkMuted, 20),
-                  ),
           ),
         ),
       ),
@@ -674,6 +679,8 @@ class _AccountButton extends StatelessWidget {
         const Divider(height: 1, color: HandsColors.border),
         // shortcut: My details (W5) joins this menu with #75.
         MenuItemButton(
+          // Takes focus as the menu opens, so the keyboard reaches it.
+          autofocus: true,
           onPressed: onSignOut,
           style: MenuItemButton.styleFrom(minimumSize: const Size(260, 48)),
           child: Text('Sign out', style: HandsText.webLabel),

@@ -469,6 +469,40 @@ void main() {
     expect(location(tester), '/patients/P-003/runs');
   });
 
+  testWidgets('the OT can sign out with the keyboard alone', (tester) async {
+    final backend = three();
+    await pumpApp(tester, backend, at: '/patients/P-001/runs');
+
+    // Search, Add Patient, three rows, then the account button.
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(backend.signedIn, isFalse);
+    expect(find.text('HANDS · FOR OTs'), findsOneWidget);
+  });
+
+  testWidgets('search keeps its name for screen readers after typing', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, three());
+
+    await tester.enterText(search, 'ar');
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSemantics(find.byType(EditableText)),
+      isSemantics(label: 'Search Patients', isTextField: true),
+    );
+    semantics.dispose();
+  });
+
   testWidgets('clicking a Patient opens their Runs tab, marked current', (
     tester,
   ) async {
