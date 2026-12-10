@@ -126,6 +126,7 @@ begin
   perform set_config('request.jwt.claims',
     '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
   set local role authenticated;
+  raise notice 'DEBUG uid=% user=% claims=% ot=% mine=% rolbypass=%', auth.uid(), current_user, current_setting('request.jwt.claims', true), (select count(*) from public.ots), public.is_my_patient('P-901'), (select rolbypassrls from pg_roles where rolname='postgres');
   assert rls_test.counts() = rls_test.mine_only(), 'OT A sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.patients where id = 'P-902'$q$) = 0,
     'OT A reads P-902';
