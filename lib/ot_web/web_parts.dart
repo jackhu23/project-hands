@@ -131,26 +131,29 @@ class GradientButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
-    child: Ink(
-      height: HandsSizes.webButtonH,
-      decoration: BoxDecoration(
-        gradient: HandsGradients.brandButton,
-        borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-        onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 10,
-            children: [
-              lineIcon(icon, HandsColors.white, 20),
-              Text(label, style: HandsText.webButton),
-            ],
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: Material(
+      color: Colors.transparent,
+      child: Ink(
+        height: HandsSizes.webButtonH,
+        decoration: BoxDecoration(
+          gradient: HandsGradients.brandButton,
+          borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 10,
+              children: [
+                lineIcon(icon, HandsColors.white, 20),
+                Text(label, style: HandsText.webButton),
+              ],
+            ),
           ),
         ),
       ),

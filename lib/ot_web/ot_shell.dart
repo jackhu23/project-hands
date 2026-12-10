@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../cloud/cloud_backend.dart';
@@ -241,19 +242,26 @@ class _PatientSidebarState extends State<PatientSidebar> {
     final h = _highlight;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown when n > 0:
-        setState(() => _highlight = h == null ? 0 : (h + 1).clamp(0, n - 1));
+        _pick(matches, h == null ? 0 : (h + 1).clamp(0, n - 1));
       case LogicalKeyboardKey.arrowUp when n > 0:
-        setState(
-          () => _highlight = h == null ? n - 1 : (h - 1).clamp(0, n - 1),
-        );
-      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        if (h != null && h < n) widget.onOpen(matches[h].profile.patientId);
+        _pick(matches, h == null ? n - 1 : (h - 1).clamp(0, n - 1));
       case LogicalKeyboardKey.escape:
         _clear();
       default:
         return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// Moves the pick and tells screen readers, as focus stays in search.
+  void _pick(List<PatientListRow> matches, int i) {
+    setState(() => _highlight = i);
+    final p = matches[i].profile;
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      '${p.fullName}, ${p.patientId}, ${i + 1} of ${matches.length}',
+      Directionality.of(context),
+    );
   }
 
   @override
@@ -319,13 +327,18 @@ class _PatientSidebarState extends State<PatientSidebar> {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'YOUR PATIENTS',
-                      style: HandsText.webSidebarEyebrow,
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'YOUR PATIENTS',
+                        style: HandsText.webSidebarEyebrow,
+                      ),
                     ),
                   ),
                   Semantics(
                     liveRegion: true,
+                    label: patients == null ? null : '$count Patients',
+                    excludeSemantics: true,
                     child: Text(count, style: HandsText.webSidebarEyebrow),
                   ),
                 ],
@@ -349,42 +362,47 @@ class _PatientSidebarState extends State<PatientSidebar> {
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) => _onSearchKey(matches, node, event),
-      child: Semantics(
-        label: 'Search Patients',
-        child: SizedBox(
-          height: HandsSizes.webInputH,
-          child: TextField(
-            controller: _search,
-            focusNode: widget.searchFocus,
-            style: HandsText.webInput,
-            onChanged: (text) =>
-                setState(() => _highlight = text.trim().isEmpty ? null : 0),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: HandsColors.white,
-              hintText: 'Search Patients',
-              hintStyle: HandsText.webHint,
-              contentPadding: EdgeInsets.zero,
-              border: border,
-              enabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: const BorderSide(
-                  color: HandsColors.redOnTeal,
-                  width: 2,
-                ),
+      child: SizedBox(
+        height: HandsSizes.webInputH,
+        child: TextField(
+          controller: _search,
+          focusNode: widget.searchFocus,
+          style: HandsText.webInput,
+          // Enter opens the picked Patient, and search keeps focus.
+          onSubmitted: (_) {
+            final h = _highlight;
+            if (h != null && h < matches.length) {
+              widget.onOpen(matches[h].profile.patientId);
+            }
+          },
+          onEditingComplete: () {},
+          onChanged: (text) =>
+              setState(() => _highlight = text.trim().isEmpty ? null : 0),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: HandsColors.white,
+            hintText: 'Search Patients',
+            hintStyle: HandsText.webHint,
+            contentPadding: EdgeInsets.zero,
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border.copyWith(
+              borderSide: const BorderSide(
+                color: HandsColors.redOnTeal,
+                width: 2,
               ),
-              prefixIcon: Padding(
-                padding: const EdgeInsets.all(14),
-                child: lineIcon(searchIcon, HandsColors.inkMuted, 20),
-              ),
-              suffixIcon: _search.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      onPressed: _clear,
-                      icon: lineIcon(closeIcon, HandsColors.inkMuted, 20),
-                    ),
             ),
+            prefixIcon: Padding(
+              padding: const EdgeInsets.all(14),
+              child: lineIcon(searchIcon, HandsColors.inkMuted, 20),
+            ),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: _clear,
+                    icon: lineIcon(closeIcon, HandsColors.inkMuted, 20),
+                  ),
           ),
         ),
       ),

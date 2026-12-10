@@ -20,9 +20,17 @@ const patientTabs = {
 /// W4: the Patient header and tabs. The tab contents come with their own
 /// pages (#71, #72, #74).
 class PatientPage extends StatelessWidget {
-  const PatientPage({super.key, required this.patientId, required this.tab});
+  const PatientPage({
+    super.key,
+    required this.patientId,
+    required this.tab,
+    required this.onViewed,
+  });
 
   final String patientId;
+
+  /// Called with [patientId] once it's known to be one of the OT's Patients.
+  final ValueChanged<String> onViewed;
 
   /// A key of [patientTabs].
   final String tab;
@@ -39,6 +47,7 @@ class PatientPage extends StatelessWidget {
       });
       return const SizedBox.shrink();
     }
+    onViewed(patientId);
     return _Header(row: row, tab: tab);
   }
 }

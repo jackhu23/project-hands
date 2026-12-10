@@ -95,8 +95,9 @@ class _OtWebAppState extends State<OtWebApp> {
           context,
           state,
           PatientPage(
-            patientId: _lastViewed = state.pathParameters['id']!,
+            patientId: state.pathParameters['id']!,
             tab: state.pathParameters['tab']!,
+            onViewed: (id) => _lastViewed = id,
           ),
         ),
       ),

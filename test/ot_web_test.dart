@@ -11,6 +11,7 @@ import 'package:hands/models.dart';
 import 'package:hands/ot_web/main.dart';
 import 'package:hands/ot_web/ot_web_app.dart';
 import 'package:hands/ot_web/ot_shell.dart';
+import 'package:hands/ot_web/patient_facts.dart';
 import 'package:hands/theme.dart';
 
 const dana = OtDetails(
@@ -272,6 +273,24 @@ void main() {
   }
 
   testWidgets("a failed Patient list says it couldn't load", (tester) async {
+    final semantics = tester.ensureSemantics();
+    final backend = _FailPatientsOnce(fake([patient('P-001', 'Evelyn Hart')]));
+    await pumpApp(tester, backend);
+
+    expect(find.text("Couldn't load this"), findsOneWidget);
+    expect(
+      tester.getSemantics(find.text('Try again')),
+      isSemantics(isButton: true),
+    );
+    // The OT's details loaded, so the account menu works.
+    await signOut(tester);
+    expect(backend.signedIn, isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets("Try again reloads the list, even if the OT's details failed", (
+    tester,
+  ) async {
     final backend = fake([patient('P-001', 'Evelyn Hart')])
       ..signedIn = true
       ..failNext = CloudFailure.offline;
@@ -396,6 +415,22 @@ void main() {
   ) async {
     await pumpApp(tester, three(), at: '/patients/P-001/runs');
 
+    final announced = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<dynamic>(
+      SystemChannels.accessibility,
+      (message) async {
+        final data = (message as Map)['data'] as Map;
+        announced.add(data['message'] as String);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockDecodedMessageHandler<dynamic>(
+            SystemChannels.accessibility,
+            null,
+          ),
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
     await tester.pump();
     expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
@@ -403,12 +438,13 @@ void main() {
     await tester.pump();
     // Evelyn is picked as you type; down moves to Marcus.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(announced.last, 'Marcus Bell, P-002, 2 of 2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(location(tester), '/patients/P-002/runs');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(location(tester), '/patients/P-001/runs');
 
@@ -482,6 +518,16 @@ void main() {
     await pumpApp(tester, three(), at: '/patients/P-404/runs');
 
     expect(location(tester), '/patients/P-001/runs');
+  });
+
+  testWidgets("a Patient ID not in the list doesn't replace the last viewed", (
+    tester,
+  ) async {
+    await pumpApp(tester, three(), at: '/patients/P-002/runs');
+
+    await visit(tester, '/patients/P-404/runs');
+
+    expect(location(tester), '/patients/P-002/runs');
   });
 
   group('from the backend', () {
@@ -606,11 +652,46 @@ void main() {
     expect(rowLabel(tester, 'Rosa Delgado'), contains('4-day streak'));
     semantics.dispose();
   });
+
+  test('inactive means 3 days or more since the last run ended', () {
+    final now = DateTime.now();
+    PatientFacts lastEnded(Duration ago) => patientFacts((
+      profile: patient('P-001', 'Evelyn Hart'),
+      paired: false,
+      planHistory: const [],
+      // run() ends a minute after it starts.
+      runs: [run('r', now.subtract(ago + const Duration(minutes: 1))).run],
+    ), now);
+
+    expect(lastEnded(const Duration(days: 2, hours: 23)).inactive, isFalse);
+    expect(lastEnded(const Duration(days: 3)).inactive, isTrue);
+    expect(lastEnded(const Duration(days: 3)).active, 'Active 3 days ago');
+  });
 }
 
 /// The screen-reader label of a Patient's sidebar row; needs semantics on.
 String rowLabel(WidgetTester tester, String name) =>
     tester.getSemantics(inSidebar(find.text(name))).label;
+
+/// Fails only the first Patient list load, as offline.
+class _FailPatientsOnce extends FakeCloudBackend {
+  _FailPatientsOnce(FakeCloudBackend from)
+    : super(ot: from.ot, otPassword: from.otPassword) {
+    signedIn = true;
+    patientsById.addAll(from.patientsById);
+  }
+
+  var _failed = false;
+
+  @override
+  Future<List<PatientListRow>> patients() async {
+    if (!_failed) {
+      _failed = true;
+      throw const CloudException(CloudFailure.offline);
+    }
+    return super.patients();
+  }
+}
 
 /// Holds the Patient list back until [gate] completes.
 class _Slow extends FakeCloudBackend {
