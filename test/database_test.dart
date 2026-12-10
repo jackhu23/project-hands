@@ -156,6 +156,34 @@ void main() {
     expect(await db.cachedPatientState(), isNotNull);
   });
 
+  test('a version 3 database keeps its Patient and Plan on upgrade', () async {
+    final db = HandsDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          // The version 3 schema: patients without plus_one_played_on.
+          for (final sql in [
+            'CREATE TABLE "patients" ("id" TEXT NOT NULL, "created_at" TEXT NOT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "plan_versions" ("patient_id" TEXT NOT NULL REFERENCES patients (id), "number" INTEGER NOT NULL, "effective_from" TEXT NOT NULL, "weekdays" INTEGER NOT NULL, PRIMARY KEY ("patient_id", "number"))',
+            "INSERT INTO patients VALUES ('P-001', '2026-11-01T09:00:00.000')",
+            "INSERT INTO plan_versions VALUES ('P-001', 1, '2026-11-01T09:00:00.000', 62)",
+            'PRAGMA user_version = 3',
+          ]) {
+            raw.execute(sql);
+          }
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final row = await db.select(db.patients).getSingle();
+    expect(row.id, 'P-001');
+    expect(row.plusOnePlayedOn, isNull);
+    expect((await db.select(db.planVersions).get()).single.weekdays, 62);
+    final today = DateTime(2026, 12, 10);
+    expect(await db.claimPlusOne('P-001', today), isTrue);
+    expect(await db.claimPlusOne('P-001', today), isFalse);
+  });
+
   test('saves the Session, its Exercise Run and its Trials', () async {
     final db = openTestDatabase();
     final session = playedSession(await pairTablet(db));

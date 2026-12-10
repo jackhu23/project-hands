@@ -16,6 +16,10 @@ class Patients extends Table {
   TextColumn get id => text()();
   DateTimeColumn get createdAt => dateTime()();
 
+  /// The local day (yyyy-MM-dd) the Home "+1" last played, so it plays once
+  /// per day even across restarts.
+  TextColumn get plusOnePlayedOn => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -223,7 +227,7 @@ class HandsDatabase extends _$HandsDatabase {
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -242,6 +246,7 @@ class HandsDatabase extends _$HandsDatabase {
           await m.createTable(table);
         }
       }
+      if (from < 4) await m.addColumn(patients, patients.plusOnePlayedOn);
     },
   );
 
@@ -614,6 +619,24 @@ class HandsDatabase extends _$HandsDatabase {
           at: Offset(r.read<double>('x'), r.read<double>('y')),
         ),
     ];
+  }
+
+  /// True the first time it's called on the local day of [day] for
+  /// [patientId], and records that; false after, so the "+1" plays once a day.
+  Future<bool> claimPlusOne(String patientId, DateTime day) async {
+    final d = day.toLocal();
+    final today =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+    // One UPDATE, so overlapping loads can't both win.
+    final changed =
+        await (update(patients)..where(
+              (p) =>
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNotValue(today) |
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNull(),
+            ))
+            .write(PatientsCompanion(plusOnePlayedOn: Value(today)));
+    return changed == 1;
   }
 
   /// Deletes every row, including the Patient: the debug "Clear all data"

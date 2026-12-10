@@ -20,6 +20,44 @@ const _minBalloons = 1, _maxBalloons = 30;
 const _balloonIcon =
     '<svg viewBox="0 0 76 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="38" cy="32" rx="24" ry="29"/><path d="M26 20 Q30 11 38 9"/><path d="M34 61 L38 67 L42 61"/><path d="M38 67 Q32 74 40 82"/></svg>';
 
+/// Starts a Balloon Touch Exercise Run at fixed settings, for the Practice tab
+/// and Home's Plan; completes when the Patient comes back.
+Future<void> startBalloonTouchRun(
+  BuildContext context,
+  HandsDatabase database,
+  String patientId, {
+  required int balloonCount,
+  required int difficultyLevel,
+}) {
+  // Created once here, not in the route builder, which can run again.
+  // The app's messenger outlives the hub, so Go again runs can use it.
+  final messenger = ScaffoldMessenger.of(context);
+  final session = Session(
+    patientId: patientId,
+    balloonCount: balloonCount,
+    difficultyLevel: difficultyLevel,
+    onChange: (s) => database.saveSession(s).catchError((Object _) {
+      // A failed save mid-run is retried by the next one, and a SnackBar
+      // there would cover the stage, so only the run's last save tells.
+      if (s.status case SessionStatus.running || SessionStatus.paused) return;
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              "Couldn't save this run. Please tell your therapist.",
+            ),
+          ),
+        );
+    }),
+  );
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ExerciseScreen(session: session, database: database),
+    ),
+  );
+}
+
 /// The Balloon Touch hub. It opens on Practice (Watch how, run setup and
 /// Start); My progress shows how the Patient's runs went.
 class BalloonTouchHub extends StatefulWidget {
@@ -107,36 +145,13 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   Future<int> _loadLevel() async =>
       await widget.database.lastDifficultyLevel() ?? minDifficultyLevel;
 
-  void _start([PlanItem? item]) {
-    // Created once here, not in the route builder, which can run again.
-    // The app's messenger outlives the hub, so Go again runs can use it.
-    final messenger = ScaffoldMessenger.of(context);
-    final session = Session(
-      patientId: widget.patientId,
-      balloonCount: item?.trials ?? _balloons,
-      difficultyLevel: item?.difficultyLevel ?? _level!,
-      onChange: (s) => widget.database.saveSession(s).catchError((Object _) {
-        // A failed save mid-run is retried by the next one, and a SnackBar
-        // there would cover the stage, so only the run's last save tells.
-        if (s.status case SessionStatus.running || SessionStatus.paused) return;
-        messenger
-          ..clearSnackBars()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text(
-                "Couldn't save this run. Please tell your therapist.",
-              ),
-            ),
-          );
-      }),
-    );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            ExerciseScreen(session: session, database: widget.database),
-      ),
-    );
-  }
+  void _start([PlanItem? item]) => startBalloonTouchRun(
+    context,
+    widget.database,
+    widget.patientId,
+    balloonCount: item?.trials ?? _balloons,
+    difficultyLevel: item?.difficultyLevel ?? _level!,
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
