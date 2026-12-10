@@ -9,9 +9,10 @@ const profile = {
 };
 
 // A fake backend that records calls. `failAt` names the call that throws.
-function fakeBackend(failAt?: string) {
+function fakeBackend(failAt?: string, planCommitted = false) {
   const calls: string[] = [];
   const saved: unknown[] = [];
+  const plans: unknown[] = [];
   const step = (name: string, call: string = name) => {
     calls.push(call);
     if (failAt === name) return Promise.reject(new Error(`${name} failed`));
@@ -34,7 +35,11 @@ function fakeBackend(failAt?: string) {
       saved.push(p);
       return step("saveDetails");
     },
-    savePlan: () => step("savePlan"),
+    savePlan: (_id, plan) => {
+      plans.push(plan);
+      return step("savePlan");
+    },
+    planSaved: () => Promise.resolve(planCommitted),
     deletePatient: (id, userId) => {
       calls.push(`deletePatient ${id} ${userId}`);
       return Promise.resolve();
@@ -42,7 +47,7 @@ function fakeBackend(failAt?: string) {
     setPin: (userId, id, pin) => step("setPin", `setPin ${userId} ${id} ${pin}`),
     revokeSessions: (userId) => step("revokeSessions", `revokeSessions ${userId}`),
   };
-  return { backend, calls, saved };
+  return { backend, calls, saved, plans };
 }
 
 const post = (body: unknown, jwt?: string) =>
@@ -121,7 +126,7 @@ Deno.test("create Patient saves only the allowed profile fields", async () => {
   };
   const res = await createPatient(post({ profile: dirty }, "ot1"), backend, () => "481926");
   assertEquals(res.status, 200);
-  assertEquals(saved, [{ ...profile, photo_path: "a/b" }]);
+  assertEquals(saved, [profile]);
 });
 
 Deno.test("create Patient checks dates and the Plan before making anything", async () => {
@@ -159,4 +164,38 @@ Deno.test("reset PIN needs a patient_id and an OT", async () => {
   assertEquals((await resetPin(post({}, "ot1"), backend)).status, 400);
   assertEquals((await resetPin(post({ patient_id: "P-004" }, "stranger"), backend)).status, 401);
   assertEquals(calls, []);
+});
+
+Deno.test("create Patient succeeds when the Plan was saved though the call errored", async () => {
+  const { backend, calls } = fakeBackend("savePlan", true);
+  const plan = { weekdays: [1], items: [] };
+  const res = await createPatient(post({ profile, plan }, "ot1"), backend, () => "481926");
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { patient_id: "P-004", pin: "481926" });
+  assert(!calls.some((c) => c.startsWith("deletePatient")));
+});
+
+Deno.test("create Patient drops Plan item ids, which would only keep ids across versions", async () => {
+  const { backend, plans } = fakeBackend();
+  const item = { exercise: "balloon", difficulty_level: 1, trials: 5, runs: 1 };
+  const plan = { weekdays: [1], items: [{ ...item, id: "not-a-uuid" }] };
+  const res = await createPatient(post({ profile, plan }, "ot1"), backend, () => "481926");
+  assertEquals(res.status, 200);
+  assertEquals(plans, [{ weekdays: [1], items: [item] }]);
+});
+
+Deno.test("a backend that throws before anything is made still answers JSON with CORS", async () => {
+  const { backend } = fakeBackend();
+  backend.otForToken = () => Promise.reject(new Error("down"));
+  backend.ownedPatient = () => Promise.reject(new Error("down"));
+  for (
+    const res of [
+      await createPatient(post({ profile }, "ot1"), backend),
+      await resetPin(post({ patient_id: "P-004" }, "ot1"), backend),
+    ]
+  ) {
+    assertEquals(res.status, 500);
+    assertEquals(res.headers.get("Access-Control-Allow-Origin"), "*");
+    assertEquals(res.headers.get("Content-Type"), "application/json");
+  }
 });
