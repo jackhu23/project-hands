@@ -10,8 +10,13 @@ enum CloudFailure {
   /// No connection; try again later.
   offline,
 
-  /// The tablet was un-paired remotely, as when the OT reset the setup PIN.
+  /// No session: the tablet isn't paired (or was un-paired remotely, as when
+  /// the OT reset the setup PIN), or the OT isn't signed in.
   sessionEnded,
+
+  /// Not allowed: a Patient that doesn't exist or this OT or tablet can't
+  /// reach, or a run that hasn't ended or isn't the paired Patient's.
+  denied,
 }
 
 class CloudException implements Exception {
@@ -28,8 +33,12 @@ class CloudException implements Exception {
 abstract interface class CloudBackend {
   // The tablet.
 
-  /// Ties this tablet to the Patient and returns their profile.
-  Future<PatientProfile> pair(String patientId, String setupPin);
+  /// Checks the Patient ID and setup PIN and returns the Patient's profile,
+  /// so the OT can confirm it, without pairing.
+  Future<PatientProfile> lookUpPatient(String patientId, String setupPin);
+
+  /// Ties this tablet to the Patient.
+  Future<void> pair(String patientId, String setupPin);
 
   /// Needs the Patient's current setup PIN.
   Future<void> unpair(String setupPin);
