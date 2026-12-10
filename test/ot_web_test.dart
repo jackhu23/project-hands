@@ -390,4 +390,55 @@ void main() {
 
     expect(location(tester), '/patients/P-003/runs');
   });
+
+  testWidgets('clicking a Patient opens their Runs tab, marked current', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, three(), at: '/patients/P-001/runs');
+
+    await tester.tap(inSidebar(find.text('Rosa Delgado')));
+    await tester.pumpAndSettle();
+
+    expect(location(tester), '/patients/P-003/runs');
+    expect(find.text('Rosa Delgado'), findsNWidgets(2));
+    expect(
+      tester.getSemantics(inSidebar(find.text('Rosa Delgado'))),
+      containsSemantics(isSelected: true),
+    );
+    expect(
+      tester.getSemantics(find.text('Runs')),
+      containsSemantics(isLink: true, isSelected: true),
+    );
+    expect(
+      tester.getSemantics(find.text('Plan')),
+      containsSemantics(isLink: true, isSelected: false),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('each tab is its own route', (tester) async {
+    await pumpApp(tester, three(), at: '/patients/P-001/runs');
+
+    for (final (label, path) in [
+      ('Plan', 'plan'),
+      ('Profile', 'profile'),
+      ('Note & appointment', 'note'),
+      ('Runs', 'runs'),
+    ]) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(location(tester), '/patients/P-001/$path');
+    }
+    await visit(tester, '/patients/P-001/nonsense');
+    expect(location(tester), '/patients/P-001/runs');
+  });
+
+  testWidgets("another OT's Patient ID opens your own Patient instead", (
+    tester,
+  ) async {
+    await pumpApp(tester, three(), at: '/patients/P-404/runs');
+
+    expect(location(tester), '/patients/P-001/runs');
+  });
 }
