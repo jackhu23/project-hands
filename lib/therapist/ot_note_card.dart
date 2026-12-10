@@ -62,7 +62,7 @@ class OtNoteCard extends StatelessWidget {
                   ),
                   if (note case final n?)
                     Text(
-                      'Updated ${DateFormat('MMM d').format(n.updatedAt)}',
+                      'Updated ${DateFormat('MMM d').format(n.updatedAt.toLocal())}',
                       style: HandsText.noteLabel.copyWith(letterSpacing: 0),
                     )
                   else if (large && first.isNotEmpty)

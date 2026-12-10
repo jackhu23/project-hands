@@ -161,6 +161,41 @@ void main() {
     expect(find.text('DW'), findsOneWidget);
   });
 
+  testWidgets('a note saved in UTC shows its date in local time', (
+    tester,
+  ) async {
+    // Late evening in Chicago is already the next day in UTC.
+    final at = DateTime.utc(2026, 12, 6, 1);
+    await pumpTherapist(
+      tester,
+      change: edit(note: (text: 'Hi', updatedAt: at)),
+    );
+
+    expect(
+      find.text('Updated ${DateFormat('MMM d').format(at.toLocal())}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('nothing cached shows a neutral empty state, not an error', (
+    tester,
+  ) async {
+    final db = HandsDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: handsTheme,
+        home: MyTherapistScreen(database: db),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byTooltip('Back to home'), findsOneWidget);
+    expect(find.text('Nothing to show yet'), findsOneWidget);
+    expect(find.text("Couldn't load this"), findsNothing);
+  });
+
   testWidgets('a cache that fails to load still shows the header and Back', (
     tester,
   ) async {

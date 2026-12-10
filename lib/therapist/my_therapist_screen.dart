@@ -46,8 +46,8 @@ class _MyTherapistScreenState extends State<MyTherapistScreen> {
     builder: (context, snapshot) {
       final state = snapshot.data;
       if (state == null) {
-        // Still loading, or nothing cached or unreadable: keep Back.
-        final failed = snapshot.connectionState == ConnectionState.done;
+        // Still loading, nothing cached, or unreadable: keep Back.
+        final done = snapshot.connectionState == ConnectionState.done;
         return Scaffold(
           body: Column(
             children: [
@@ -56,10 +56,15 @@ class _MyTherapistScreenState extends State<MyTherapistScreen> {
                 title: 'Your therapist',
                 backLabel: 'Back to home',
               ),
-              if (failed)
+              if (done)
                 Expanded(
                   child: Center(
-                    child: Text("Couldn't load this", style: HandsText.body),
+                    child: Text(
+                      snapshot.hasError
+                          ? "Couldn't load this"
+                          : 'Nothing to show yet',
+                      style: HandsText.body,
+                    ),
                   ),
                 ),
             ],

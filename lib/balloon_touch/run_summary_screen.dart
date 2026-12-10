@@ -140,6 +140,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   Future<_Loaded?> _load() async {
+    // Started first so the cache read runs alongside the run's queries.
+    final note = _note();
     final runs = await widget.runs();
     final r = runs.where((r) => r.run.id == widget.runId).firstOrNull;
     if (r == null) return null;
@@ -153,7 +155,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             at: Offset(m.at.dx / area.width, m.at.dy / area.height),
           ),
       ],
-      note: await _note(),
+      note: await note,
     );
   }
 
