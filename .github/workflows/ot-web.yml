@@ -10,10 +10,10 @@ on:
 permissions:
   contents: read
 
-# Same scheme as CI: a new push to a PR cancels its stale deploy; each merge
-# to main deploys in turn.
+# A new push to a PR cancels its stale preview. Production shares one group
+# and never cancels, so merges to main deploy one at a time, in order.
 concurrency:
-  group: ot-web-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ot-web-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -22,11 +22,6 @@ jobs:
     environment:
       name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
       url: ${{ steps.deploy.outputs.url }}
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      VERCEL_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
     steps:
       - uses: actions/checkout@v5
       # The Flutter version pinned in .fvmrc, as `fvm flutter` would use.
@@ -35,7 +30,15 @@ jobs:
       - run: flutter build web --release -t lib/ot_web/main.dart
       # Pull-request builds from forks get no secrets, so they only build.
       - id: deploy
-        if: env.VERCEL_TOKEN != ''
+        if: github.event_name == 'push' || !github.event.pull_request.head.repo.fork
+        # The secrets reach this step only, not the build or its dependencies.
+        # They're read from the job's environment (production or preview)
+        # when set there, else from the repository.
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
         run: |
           npx --yes vercel@68.9.0 pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
           # Vercel can't build Flutter, so the build goes up as prebuilt output

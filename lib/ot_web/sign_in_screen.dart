@@ -48,13 +48,17 @@ class _SignInScreenState extends State<SignInScreen> {
     try {
       await widget.backend.signIn(_email.text.trim(), _password.text);
       if (mounted) widget.onSignedIn();
-    } on CloudException catch (e) {
-      // Generic on purpose: never say whether the email exists.
+    } catch (e) {
       if (mounted) {
         setState(
-          () => _error = e.failure == CloudFailure.offline
-              ? "Can't reach the server. Try again."
-              : 'Email or password is wrong.',
+          () => _error = switch (e) {
+            // Generic on purpose: never say whether the email exists.
+            CloudException(failure: CloudFailure.wrongCredentials) =>
+              'Email or password is wrong.',
+            CloudException(failure: CloudFailure.offline) =>
+              "Can't reach the server. Try again.",
+            _ => "Couldn't sign in. Try again.",
+          },
         );
       }
     } finally {
