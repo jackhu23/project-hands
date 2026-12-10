@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -276,6 +278,46 @@ void main() {
     await pumpApp(tester, backend);
 
     expect(find.text("Couldn't load this"), findsOneWidget);
+    // Still a way out.
+    expect(inSidebar(find.text('Sign out')), findsOne);
+    expect(
+      find.text(
+        "We couldn't reach the server. Check your connection and try again. "
+        'Nothing has been lost.',
+      ),
+      findsOne,
+    );
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Couldn't load this"), findsNothing);
+    expect(location(tester), '/patients/P-001/runs');
+    expect(inSidebar(find.text('Evelyn Hart')), findsOne);
+  });
+
+  testWidgets('a slow load shows skeletons, but only after 300 ms', (
+    tester,
+  ) async {
+    final backend = _Slow(three());
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      OtWebApp(backend: backend, clinic: dana.clinic, initialLocation: '/'),
+    );
+    await tester.pump();
+
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.bySemanticsLabel('Loading'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.bySemanticsLabel('Loading'), findsOne);
+    expect(inSidebar(find.text('…')), findsOne);
+
+    backend.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Loading'), findsNothing);
+    expect(location(tester), '/patients/P-001/runs');
   });
 
   testWidgets('signing out returns to Sign in and locks the pages', (
@@ -404,15 +446,15 @@ void main() {
     expect(find.text('Rosa Delgado'), findsNWidgets(2));
     expect(
       tester.getSemantics(inSidebar(find.text('Rosa Delgado'))),
-      containsSemantics(isSelected: true),
+      isSemantics(isSelected: true),
     );
     expect(
       tester.getSemantics(find.text('Runs')),
-      containsSemantics(isLink: true, isSelected: true),
+      isSemantics(isLink: true, isSelected: true),
     );
     expect(
       tester.getSemantics(find.text('Plan')),
-      containsSemantics(isLink: true, isSelected: false),
+      isSemantics(isLink: true, isSelected: false),
     );
     semantics.dispose();
   });
@@ -484,16 +526,16 @@ void main() {
     testWidgets("each row shows today's progress, last active and Streak", (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       await pumpApp(tester, seeded(), at: '/patients/P-001/runs');
 
       expect(inSidebar(find.text('P-001 · 1 of 3 done today')), findsOne);
       expect(inSidebar(find.text('P-002 · No plan')), findsOne);
       expect(inSidebar(find.text('P-003 · Rest day')), findsOne);
       expect(inSidebar(find.text('P-004 · All done today')), findsOne);
-      expect(
-        inSidebar(find.textContaining(RegExp(r'^Active .* · 1-day streak$'))),
-        findsOne,
-      );
+      expect(rowLabel(tester, 'Ana Ruiz'), contains('1-day streak'));
+      expect(rowLabel(tester, 'Evelyn Hart'), isNot(contains('streak')));
+      semantics.dispose();
       final inactive = tester.widget<Text>(
         inSidebar(find.text('Active 4 days ago')),
       );
@@ -515,10 +557,8 @@ void main() {
       ];
       expect(names, orderedEquals([...names]..sort()));
       final semantics = tester.ensureSemantics();
-      String label(String name) =>
-          tester.getSemantics(inSidebar(find.text(name))).label;
-      expect(label('Marcus Bell'), contains('Needs attention'));
-      expect(label('Evelyn Hart'), isNot(contains('Needs attention')));
+      expect(rowLabel(tester, 'Marcus Bell'), contains('Needs attention'));
+      expect(rowLabel(tester, 'Evelyn Hart'), isNot(contains('attention')));
       semantics.dispose();
     });
 
@@ -547,4 +587,44 @@ void main() {
       expect(find.text('1-day streak'), findsOne);
     });
   });
+
+  testWidgets("the demo shows Dana's Patients as the spec seeds them", (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, demoBackend()..signedIn = true);
+
+    expect(location(tester), '/patients/P-001/runs');
+    expect(inSidebar(find.text('P-001 · 1 of 3 done today')), findsOne);
+    expect(rowLabel(tester, 'Evelyn Hart'), contains('12-day streak'));
+    expect(inSidebar(find.text('P-002 · No plan')), findsOne);
+    expect(inSidebar(find.text('Active 4 days ago')), findsOne);
+    final rosa = [1, 3, 5].contains(DateTime.now().weekday)
+        ? 'P-003 · 0 of 1 done today'
+        : 'P-003 · Rest day';
+    expect(inSidebar(find.text(rosa)), findsOne);
+    expect(rowLabel(tester, 'Rosa Delgado'), contains('4-day streak'));
+    semantics.dispose();
+  });
+}
+
+/// The screen-reader label of a Patient's sidebar row; needs semantics on.
+String rowLabel(WidgetTester tester, String name) =>
+    tester.getSemantics(inSidebar(find.text(name))).label;
+
+/// Holds the Patient list back until [gate] completes.
+class _Slow extends FakeCloudBackend {
+  _Slow(FakeCloudBackend from)
+    : super(ot: from.ot, otPassword: from.otPassword) {
+    signedIn = from.signedIn;
+    patientsById.addAll(from.patientsById);
+  }
+
+  final gate = Completer<void>();
+
+  @override
+  Future<List<PatientListRow>> patients() async {
+    await gate.future;
+    return super.patients();
+  }
 }

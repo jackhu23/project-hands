@@ -49,6 +49,7 @@ class OtShell extends StatefulWidget {
 class _OtShellState extends State<OtShell> {
   final _searchFocus = FocusNode(debugLabel: 'Search Patients');
   ShellData? _data;
+  OtDetails? _ot;
   bool _failed = false;
   bool _slow = false;
   Timer? _slowTimer;
@@ -70,12 +71,15 @@ class _OtShellState extends State<OtShell> {
     _slowTimer = Timer(OtShell.skeletonDelay, () {
       if (mounted) setState(() => _slow = true);
     });
+    // The OT shows in the account button even if their Patients fail.
+    final ot = widget.backend.otDetails().then((ot) {
+      if (mounted) setState(() => _ot = ot);
+      return ot;
+    })..ignore();
     try {
-      final (ot, patients) = await (
-        widget.backend.otDetails(),
-        widget.backend.patients(),
-      ).wait;
-      if (mounted) setState(() => _data = (ot: ot, patients: patients));
+      final patients = await widget.backend.patients();
+      final data = (ot: await ot, patients: patients);
+      if (mounted) setState(() => _data = data);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -135,7 +139,7 @@ class _OtShellState extends State<OtShell> {
             // Tab goes through the whole sidebar before the page.
             FocusTraversalGroup(
               child: PatientSidebar(
-                ot: data?.ot,
+                ot: _ot,
                 patients: data?.patients,
                 loading: data == null && !_failed && _slow,
                 selectedId: widget.selectedId,
@@ -543,10 +547,7 @@ class _PatientRow extends StatelessWidget {
                           style: subStyle,
                         ),
                         Text(
-                          [
-                            facts.active,
-                            if (facts.streak > 0) '${facts.streak}-day streak',
-                          ].join(' · '),
+                          facts.active,
                           style: facts.inactive
                               ? subStyle.copyWith(
                                   color: warn,
@@ -557,11 +558,36 @@ class _PatientRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (facts.needsAttention)
-                    Semantics(
-                      label: 'Needs attention',
-                      child: lineIcon(alertIcon, warn, 20),
-                    ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 6,
+                    children: [
+                      if (facts.needsAttention)
+                        Semantics(
+                          label: 'Needs attention',
+                          child: lineIcon(alertIcon, warn, 20),
+                        ),
+                      if (facts.streak > 0)
+                        Semantics(
+                          label: '${facts.streak}-day streak',
+                          excludeSemantics: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 3,
+                            children: [
+                              lineIcon(flameIcon, subStyle.color!, 14),
+                              Text(
+                                '${facts.streak}',
+                                style: subStyle.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -581,7 +607,17 @@ class _AccountButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ot = this.ot;
-    if (ot == null) return const SizedBox(height: HandsSizes.webRowMinH);
+    // Not loaded (yet): the OT can still sign out.
+    if (ot == null) {
+      return OutlinedButton(
+        onPressed: onSignOut,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          side: const BorderSide(color: HandsColors.onTealOutline),
+        ),
+        child: Text('Sign out', style: HandsText.webRowName),
+      );
+    }
     return MenuAnchor(
       style: const MenuStyle(
         backgroundColor: WidgetStatePropertyAll(HandsColors.white),
