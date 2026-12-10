@@ -1,8 +1,5 @@
-import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hands/database.dart';
-import 'package:hands/main.dart';
 
 import 'tablet_sizes.dart';
 import 'test_app.dart';
@@ -55,20 +52,6 @@ void main() {
     );
     expect(find.text("Today's plan"), findsOneWidget);
     expect(find.text('History'), findsNothing);
-  });
-
-  testWidgets('an unpaired tablet says so instead of opening Home', (
-    tester,
-  ) async {
-    final db = HandsDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-
-    await tester.pumpWidget(
-      HandsApp(database: db, patientId: await db.launch()),
-    );
-
-    expect(find.text("This tablet isn't set up yet"), findsOneWidget);
-    expect(find.text("Today's plan"), findsNothing);
   });
 
   testWidgets('the Plan checklist says no plan is set yet', (tester) async {

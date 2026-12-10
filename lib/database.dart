@@ -616,7 +616,8 @@ class HandsDatabase extends _$HandsDatabase {
     ];
   }
 
-  /// Deletes every row, including the Patient. Debug builds only.
+  /// Deletes every row, including the Patient: the debug "Clear all data"
+  /// and Un-pair, once every run is uploaded.
   Future<void> clearAll() => transaction(() async {
     for (final table in allTables.toList().reversed) {
       await delete(table).go();
