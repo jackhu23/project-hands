@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
@@ -100,7 +101,8 @@ Future<HandsDatabase> pumpApp(
   final db = database ?? HandsDatabase(NativeDatabase.memory());
   if (database == null) addTearDown(db.close);
   await pairTablet(db, plan: plan);
-  final patientId = await db.launch();
-  await tester.pumpWidget(HandsApp(database: db, patientId: patientId));
+  final backend = FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw')
+    ..pairedPatientId = evelynState().profile.patientId;
+  await tester.pumpWidget(await HandsApp.launch(db, backend));
   return db;
 }
