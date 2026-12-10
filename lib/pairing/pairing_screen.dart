@@ -46,12 +46,15 @@ enum _Step { enter, connecting, confirm }
 enum _Field { id, pin }
 
 class _PairingScreenState extends State<PairingScreen> {
-  static const _maxIdDigits = 4;
+  static const _maxIdDigits =
+      3; // Patient IDs are P- and three digits, as P-001
 
   var _step = _Step.enter;
   var _field = _Field.id;
   var _id = '', _pin = '';
   String? _error;
+  var _clearPinOnKey = false;
+  var _pairing = false;
   PatientProfile? _profile;
   int _pendingRuns = 0;
 
@@ -72,8 +75,9 @@ class _PairingScreenState extends State<PairingScreen> {
   }
 
   void _key(void Function() change) => setState(() {
-    // After an error the next key press starts the PIN again.
-    if (_error != null) _pin = '';
+    // After a refused PIN the next key press starts it again.
+    if (_clearPinOnKey) _pin = '';
+    _clearPinOnKey = false;
     _error = null;
     change();
   });
@@ -101,6 +105,15 @@ class _PairingScreenState extends State<PairingScreen> {
       ? offlineMessage
       : wrongCredentialsMessage;
 
+  Future<PatientProfileRow?> _heldPatient() =>
+      widget.database.select(widget.database.patientProfiles).getSingleOrNull();
+
+  void _backToEnter(CloudFailure failure) => setState(() {
+    _error = _messageFor(failure);
+    _clearPinOnKey = failure == CloudFailure.wrongCredentials;
+    _step = _Step.enter;
+  });
+
   Future<void> _lookUp() async {
     final attempt = ++_attempt;
     setState(() {
@@ -109,36 +122,56 @@ class _PairingScreenState extends State<PairingScreen> {
     });
     try {
       final profile = await widget.backend.lookUpPatient(_patientId, _pin);
+      final held = await _heldPatient();
+      var unsent = 0;
+      if (held != null && held.patientId != profile.patientId) {
+        unsent = (await PendingRuns(
+          widget.database,
+          widget.backend,
+        ).list()).length;
+      }
       if (!mounted || attempt != _attempt) return;
       setState(() {
+        if (unsent > 0) {
+          // The old Patient's runs must reach the clinic before this tablet
+          // takes another Patient.
+          _error =
+              'This tablet still holds ${runsCount(unsent)} for '
+              "${held!.patientId} that haven't been sent. Pair it to "
+              '${held.patientId} again first.';
+          _clearPinOnKey = false;
+          _step = _Step.enter;
+          return;
+        }
         _profile = profile;
         _step = _Step.confirm;
       });
     } on CloudException catch (e) {
       if (!mounted || attempt != _attempt) return;
-      setState(() {
-        _error = _messageFor(e.failure);
-        _step = _Step.enter;
-      });
+      _backToEnter(e.failure);
     }
   }
 
   Future<void> _pair() async {
+    if (_pairing) return;
+    setState(() => _pairing = true);
     final navigator = Navigator.of(context);
     try {
       await widget.backend.pair(_patientId, _pin);
-      await widget.database.cachePatientState(
-        await widget.backend.patientState(_patientId),
-      );
+      final state = await widget.backend.patientState(_patientId);
+      // Nothing of a previous Patient stays (none is pending: _lookUp checked).
+      final held = await _heldPatient();
+      if (held != null && held.patientId != _patientId) {
+        await widget.database.clearAll();
+      }
+      await widget.database.cachePatientState(state);
     } on CloudException catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = _messageFor(e.failure);
-        _step = _Step.enter;
-      });
+      _pairing = false;
+      _backToEnter(e.failure);
       return;
     }
-    navigator.pushAndRemoveUntil(
+    await navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) =>
             HomeScreen(database: widget.database, patientId: _patientId),
@@ -498,7 +531,7 @@ class _PairingScreenState extends State<PairingScreen> {
           const SizedBox(height: HandsSizes.gap),
           _gradientButton(
             'Pair',
-            _pair,
+            _pairing ? null : _pair,
             height: HandsSizes.buttonPrimaryH,
             trailing: lineIcon(arrowIcon, HandsColors.white, 26),
           ),

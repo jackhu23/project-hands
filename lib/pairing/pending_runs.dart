@@ -27,6 +27,10 @@ class PendingRuns {
       for (final s in await database.select(database.sessions).get()) s.id: s,
     };
     final samples = await database.select(database.touchSamples).get();
+    final samplesOf = <String, List<TouchSampleRow>>{};
+    for (final s in samples) {
+      (samplesOf[s.actionId] ??= []).add(s);
+    }
     return [
       for (final r in await database.runs())
         if (!sent.contains(r.run.id))
@@ -36,10 +40,7 @@ class PendingRuns {
             trials: r.trials,
             pauses: r.pauses,
             actions: r.actions,
-            touchSamples: [
-              for (final s in samples)
-                if (r.actions.any((a) => a.id == s.actionId)) s,
-            ],
+            touchSamples: [for (final a in r.actions) ...?samplesOf[a.id]],
           ),
     ];
   }

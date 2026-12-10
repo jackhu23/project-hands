@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +23,38 @@ class _NoUploadBackend extends FakeCloudBackend {
   @override
   Future<void> uploadRun(RecordedRun run) =>
       throw const CloudException(CloudFailure.denied);
+}
+
+/// A fake whose lookup and pair wait for the test to let them finish, and
+/// that fails the Nth upload.
+class _GatedBackend extends FakeCloudBackend {
+  _GatedBackend({this.failUploadNumber})
+    : super(ot: dana, otPassword: 'demo-password');
+
+  Completer<void>? lookUpGate, pairGate;
+  int pairCalls = 0, uploadCalls = 0;
+  final int? failUploadNumber;
+
+  @override
+  Future<PatientProfile> lookUpPatient(String id, String pin) async {
+    await lookUpGate?.future;
+    return super.lookUpPatient(id, pin);
+  }
+
+  @override
+  Future<void> pair(String id, String pin) async {
+    pairCalls++;
+    await pairGate?.future;
+    return super.pair(id, pin);
+  }
+
+  @override
+  Future<void> uploadRun(RecordedRun run) {
+    if (++uploadCalls == failUploadNumber) {
+      throw const CloudException(CloudFailure.denied);
+    }
+    return super.uploadRun(run);
+  }
 }
 
 FakeCloudBackend unpairedFake([FakeCloudBackend? fake]) =>
@@ -210,6 +244,129 @@ void main() {
     expect(await db.runs(), hasLength(1));
   });
 
+  testWidgets(
+    'a second Patient is refused while the first one\'s runs are unsent',
+    (tester) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await record(db, endedRun('r1'));
+      final backend = unpairedFake()
+        ..patientsById['P-002'] = FakePatient(
+          PatientProfile(
+            patientId: 'P-002',
+            fullName: 'Sam Lee',
+            birthday: DateTime(1960, 1, 2),
+            startDate: DateTime(2026, 11, 1),
+          ),
+          setupPin: '111111',
+        );
+      await pumpLaunch(tester, backend, database: db);
+
+      await enter(tester, '2', '111111');
+      await tapText(tester, 'Continue');
+
+      expect(
+        find.textContaining('still holds 1 run for P-001'),
+        findsOneWidget,
+      );
+      expect(find.text('Sam Lee (P-002)?'), findsNothing);
+      expect(await db.launch(), 'P-001');
+
+      // The same Patient can pair again, and keeps the runs.
+      await tester.tap(find.bySemanticsLabel(RegExp('^Setup PIN, ')));
+      await tapText(tester, 'Clear');
+      await tester.tap(find.bySemanticsLabel(RegExp('^Patient ID, ')));
+      await tapText(tester, 'Clear');
+      await enter(tester, '1', '482913');
+      await tapText(tester, 'Continue');
+      expect(find.text('Evelyn Hart (P-001)?'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a second Patient replaces the first one\'s data when none is unsent',
+    (tester) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      final backend = unpairedFake()
+        ..patientsById['P-002'] = FakePatient(
+          PatientProfile(
+            patientId: 'P-002',
+            fullName: 'Sam Lee',
+            birthday: DateTime(1960, 1, 2),
+            startDate: DateTime(2026, 11, 1),
+          ),
+          setupPin: '111111',
+        );
+      await pumpLaunch(tester, backend, database: db);
+
+      await enter(tester, '2', '111111');
+      await tapText(tester, 'Continue');
+      await tapText(tester, 'Pair');
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(await db.launch(), 'P-002');
+      expect(find.text('Patient P-002'), findsOneWidget);
+    },
+  );
+
+  testWidgets('tapping Pair twice pairs once', (tester) async {
+    final backend = _GatedBackend();
+    unpairedFake(backend);
+    await pumpLaunch(tester, backend);
+    await enter(tester, '1', '482913');
+    await tapText(tester, 'Continue');
+
+    backend.pairGate = Completer();
+    await tester.tap(find.text('Pair'));
+    await tester.pump();
+    await tester.tap(find.text('Pair'), warnIfMissed: false);
+    await tester.pump();
+    backend.pairGate!.complete();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(backend.pairCalls, 1);
+    expect(find.text('Patient P-001'), findsOneWidget);
+  });
+
+  testWidgets('a failure while pairing goes back to step 1 with the message', (
+    tester,
+  ) async {
+    final backend = unpairedFake();
+    await pumpLaunch(tester, backend);
+    await enter(tester, '1', '482913');
+    await tapText(tester, 'Continue');
+
+    backend.failNext = CloudFailure.offline;
+    await tapText(tester, 'Pair');
+
+    expect(find.textContaining("Can't reach the clinic"), findsOneWidget);
+    expect(backend.pairedPatientId, isNull);
+  });
+
+  testWidgets('Cancel while connecting ignores the late answer', (
+    tester,
+  ) async {
+    final backend = _GatedBackend();
+    unpairedFake(backend);
+    await pumpLaunch(tester, backend);
+    await enter(tester, '1', '482913');
+
+    backend.lookUpGate = Completer();
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(find.text('Connecting to the clinic…'), findsOneWidget);
+    await tapText(tester, 'Cancel');
+    backend.lookUpGate!.complete();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text("Enter the Patient's details"), findsOneWidget);
+    expect(find.text('Evelyn Hart (P-001)?'), findsNothing);
+  });
+
   group('Un-pair', () {
     Future<(HandsDatabase, FakeCloudBackend)> setUp(
       WidgetTester tester, {
@@ -252,6 +409,7 @@ void main() {
       await tapText(tester, 'Un-pair');
 
       expect(find.textContaining("doesn't match"), findsOneWidget);
+      expect(backend.uploads, isEmpty);
       expect(backend.pairedPatientId, 'P-001');
       expect(await db.launch(), 'P-001');
     });
@@ -283,6 +441,39 @@ void main() {
         findsOneWidget,
       );
       expect(await db.launch(), 'P-001');
+    });
+
+    testWidgets('after a partial upload failure says how many are left', (
+      tester,
+    ) async {
+      final (db, backend) = await setUp(
+        tester,
+        fake: _GatedBackend(failUploadNumber: 2),
+      );
+
+      await key(tester, '482913');
+      await tapText(tester, 'Un-pair');
+
+      expect(find.text("Couldn't send 1 run. Try again."), findsOneWidget);
+      expect(backend.uploads.map((r) => r.run.id), ['r1']);
+      expect(await db.runs(), hasLength(2));
+    });
+
+    testWidgets('a session ended meanwhile lands on Pairing and keeps runs', (
+      tester,
+    ) async {
+      final (db, backend) = await setUp(tester);
+      backend.pairedPatientId = null;
+
+      await key(tester, '482913');
+      await tapText(tester, 'Un-pair');
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(
+        find.text('This tablet was un-paired by your therapist'),
+        findsOneWidget,
+      );
+      expect(await db.runs(), hasLength(2));
     });
   });
 }

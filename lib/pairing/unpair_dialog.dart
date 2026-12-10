@@ -19,21 +19,28 @@ Future<void> showUnpairDialog(
   required PatientProfile patient,
 }) async {
   final navigator = Navigator.of(context);
-  final done = await showDialog<bool>(
+  final outcome = await showDialog<_Outcome>(
     context: context,
     barrierColor: const Color(0x8C0B2D3C),
     builder: (_) =>
         _UnpairDialog(database: database, backend: backend, patient: patient),
   );
-  if (done == true) {
+  if (outcome != null) {
     await navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) => PairingScreen(database: database, backend: backend),
+        builder: (_) => PairingScreen(
+          database: database,
+          backend: backend,
+          // The session ended under the dialog: the data is kept, not wiped.
+          unpairedByOt: outcome == _Outcome.sessionEnded,
+        ),
       ),
       (_) => false,
     );
   }
 }
+
+enum _Outcome { unpaired, sessionEnded }
 
 class _UnpairDialog extends StatefulWidget {
   const _UnpairDialog({
@@ -69,8 +76,8 @@ class _UnpairDialogState extends State<_UnpairDialog> {
   void _key(String Function(String pin) change) {
     if (_busy) return;
     setState(() {
-      // After an error the next key press starts the PIN again.
-      final pin = _error == null ? _pin : '';
+      // After a refused PIN the next key press starts it again.
+      final pin = _pinWrong ? '' : _pin;
       _pin = change(pin);
       _error = null;
       _pinWrong = false;
@@ -83,18 +90,27 @@ class _UnpairDialogState extends State<_UnpairDialog> {
       _error = null;
     });
     try {
+      // Check the PIN first, so a wrong one uploads nothing.
+      await widget.backend.lookUpPatient(widget.patient.patientId, _pin);
       try {
         await _pending.upload();
       } on CloudException catch (e) {
-        if (e.failure == CloudFailure.offline) rethrow;
+        if (e.failure == CloudFailure.offline ||
+            e.failure == CloudFailure.sessionEnded) {
+          rethrow;
+        }
         final left = (await _pending.list()).length;
         throw _Message("Couldn't send ${runsCount(left)}. Try again.");
       }
       await widget.backend.unpair(_pin);
       // Everything was uploaded above, so nothing pending is lost.
       await widget.database.clearAll();
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(_Outcome.unpaired);
     } on CloudException catch (e) {
+      if (e.failure == CloudFailure.sessionEnded) {
+        if (mounted) Navigator.of(context).pop(_Outcome.sessionEnded);
+        return;
+      }
       _fail(switch (e.failure) {
         CloudFailure.offline =>
           'Connect to the internet to un-pair, so no runs are lost.',
@@ -182,7 +198,7 @@ class _UnpairDialogState extends State<_UnpairDialog> {
                           child: OutlinedButton(
                             onPressed: _busy
                                 ? null
-                                : () => Navigator.of(context).pop(false),
+                                : () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
                               fixedSize: const Size.fromHeight(64),
                               side: const BorderSide(
