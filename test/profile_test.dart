@@ -17,15 +17,20 @@ import 'test_app.dart';
 class FakePhotos implements PhotoSource {
   Uint8List? taken, chosen;
   bool cameraOff = false;
+  bool broken = false;
 
   @override
   Future<Uint8List?> takePhoto() async {
     if (cameraOff) throw const CameraDenied();
+    if (broken) throw const FormatException('Not an image');
     return taken;
   }
 
   @override
-  Future<Uint8List?> chooseFromGallery() async => chosen;
+  Future<Uint8List?> chooseFromGallery() async {
+    if (broken) throw const FormatException('Not an image');
+    return chosen;
+  }
 }
 
 /// A widget test that closes the screen at its end, so drift's stream
@@ -143,25 +148,26 @@ void main() {
       expect(find.text('Cancel'), findsOneWidget);
     });
 
-    profileTest('a taken photo shows at once and reaches the Home chip', (
-      tester,
-    ) async {
-      final photos = FakePhotos()..taken = Uint8List.fromList([7, 7, 7]);
-      final db = await pumpProfile(tester, photos);
-      // What the Home chip listens to.
-      final chip = <Uint8List?>[];
-      final sub = db.watchProfile().listen((p) => chip.add(p.photo));
-      addTearDown(sub.cancel);
+    profileTest(
+      'a taken photo shows at once and reaches every screen watching the profile',
+      (tester) async {
+        final photos = FakePhotos()..taken = Uint8List.fromList([7, 7, 7]);
+        final db = await pumpProfile(tester, photos);
+        // What any other screen, such as the Home chip, listens to.
+        final chip = <Uint8List?>[];
+        final sub = db.watchProfile().listen((p) => chip.add(p.photo));
+        addTearDown(sub.cancel);
 
-      await tester.tap(find.text('Change photo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Take a photo'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Change photo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Change your photo'), findsNothing);
-      expect(photoOf([7, 7, 7]), findsOneWidget);
-      expect(chip.last, [7, 7, 7]);
-    });
+        expect(find.text('Change your photo'), findsNothing);
+        expect(photoOf([7, 7, 7]), findsOneWidget);
+        expect(chip.last, [7, 7, 7]);
+      },
+    );
 
     profileTest('a gallery photo replaces the old one', (tester) async {
       final photos = FakePhotos()..chosen = Uint8List.fromList([5, 5]);
@@ -214,6 +220,19 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(photoOf([1, 2, 3]), findsOneWidget);
+    });
+
+    profileTest('says so when the photo cannot be read', (tester) async {
+      final photos = FakePhotos()..broken = true;
+      await pumpProfile(tester, photos);
+
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose from gallery'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining("couldn't use that photo"), findsOneWidget);
       expect(photoOf([1, 2, 3]), findsOneWidget);
     });
   });

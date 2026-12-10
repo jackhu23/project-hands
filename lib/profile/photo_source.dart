@@ -46,7 +46,12 @@ class DevicePhotoSource implements PhotoSource {
   Future<Uint8List?> chooseFromGallery() => _pick(ImageSource.gallery);
 
   Future<Uint8List?> _pick(ImageSource source) async {
-    final file = await _picker.pickImage(source: source);
+    final file = await _picker.pickImage(
+      source: source,
+      // Let the platform shrink it before Dart decodes it.
+      maxWidth: 1024,
+      maxHeight: 1024,
+    );
     if (file == null) return null;
     return compute(squareJpeg, await file.readAsBytes());
   }

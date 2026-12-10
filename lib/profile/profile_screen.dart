@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -44,12 +45,14 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late final PhotoSource _photos = widget.photos ?? DevicePhotoSource();
+  late final _profile = widget.database.watchProfile();
   late final _plan = _loadPlan();
+  bool _busy = false;
 
   Future<({Streak streak, List<({DateTime date, DayMark mark})> week})>
   _loadPlan() async {
     final db = widget.database;
-    final history = (await db.cachedPatientState())!.planHistory;
+    final history = (await db.cachedPatientState())?.planHistory ?? const [];
     final runs = await db.select(db.exerciseRuns).get();
     final now = DateTime.now();
     return (
@@ -59,6 +62,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _changePhoto() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      await _pickPhoto();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _pickPhoto() async {
     final messenger = ScaffoldMessenger.of(context);
     final choice = await showModalBottomSheet<bool>(
       context: context,
@@ -84,6 +97,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       );
+    } catch (_) {
+      // Anything else (an unreadable image, a gallery error) must not vanish.
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "HANDS couldn't use that photo. Please try another one.",
+          ),
+        ),
+      );
     }
   }
 
@@ -104,7 +126,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder(
-    stream: widget.database.watchProfile(),
+    stream: _profile,
     builder: (context, snapshot) {
       final profile = snapshot.data;
       if (profile == null) return const Scaffold();
@@ -460,8 +482,8 @@ class _DashedRing extends CustomPainter {
     for (var i = 0; i < dashes; i++) {
       canvas.drawArc(
         rect.deflate(1),
-        i * 2 * 3.14159265 / dashes,
-        3.14159265 / dashes,
+        i * 2 * math.pi / dashes,
+        math.pi / dashes,
         false,
         paint,
       );
