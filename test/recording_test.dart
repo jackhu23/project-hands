@@ -344,7 +344,10 @@ void main() {
     tester
         .state<NavigatorState>(find.byType(Navigator))
         .push(
-          MaterialPageRoute<void>(builder: (_) => AllRunsScreen(database: db)),
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                AllRunsScreen(runs: db.runs, missLiftOffs: db.missLiftOffs),
+          ),
         );
     await settle(tester);
 

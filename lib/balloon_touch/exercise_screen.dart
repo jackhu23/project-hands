@@ -11,6 +11,7 @@ import '../database.dart';
 import '../theme.dart';
 import 'balloon_illustration.dart';
 import 'exercise_demo.dart';
+import 'hub_screen.dart';
 import 'run_summary_screen.dart';
 import 'session.dart';
 
@@ -117,16 +118,50 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   }
 
   // Replaced, so Back never returns into the ended run. The summary's read
-  // is queued after the run's last save, so it finds the run saved.
-  void _showSummary() => Navigator.of(context).pushReplacement(
-    MaterialPageRoute<void>(
-      builder: (_) => RunSummaryScreen(
-        database: widget.database,
-        runId: _session.exerciseRun.id,
-        from: _session,
+  // is queued after the run's last save, so it finds the run saved. The
+  // callbacks outlive this screen, so they hold the navigator, not context.
+  void _showSummary() {
+    final navigator = Navigator.of(context);
+    final database = widget.database;
+    final session = _session;
+    navigator.pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => RunSummaryScreen(
+          runs: database.runs,
+          missLiftOffs: database.missLiftOffs,
+          runId: session.exerciseRun.id,
+          // To My progress on a fresh hub.
+          onBack: () => navigator.pushAndRemoveUntil(
+            MaterialPageRoute<void>(
+              builder: (_) => BalloonTouchHub(
+                database: database,
+                patientId: session.patientId,
+                initialTab: 1,
+              ),
+            ),
+            (route) => route.isFirst,
+          ),
+          onBackToPlan: () => navigator.popUntil((route) => route.isFirst),
+          onGoAgain: () {
+            final run = session.exerciseRun;
+            // Created once here, not in the route builder, which can run again.
+            final next = Session(
+              patientId: session.patientId,
+              balloonCount: run.balloonCount,
+              difficultyLevel: run.difficultyLevel,
+              onChange: session.onChange,
+            );
+            navigator.pushReplacement(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    ExerciseScreen(session: next, database: database),
+              ),
+            );
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   bool _onBody(Offset global) {
     final box = _balloonKey.currentContext?.findRenderObject() as RenderBox?;

@@ -80,8 +80,10 @@ class _MyProgressTabState extends State<MyProgressTab> {
                     onPressed: () async {
                       final practice = await Navigator.of(context).push<bool>(
                         MaterialPageRoute(
-                          builder: (_) =>
-                              AllRunsScreen(database: widget.database),
+                          builder: (_) => AllRunsScreen(
+                            runs: widget.database.runs,
+                            missLiftOffs: widget.database.missLiftOffs,
+                          ),
                         ),
                       );
                       if (practice ?? false) widget.onPractice?.call();
@@ -240,8 +242,12 @@ class _MyProgressTabState extends State<MyProgressTab> {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => RunSummaryScreen(
-                      database: widget.database,
+                      runs: widget.database.runs,
+                      missLiftOffs: widget.database.missLiftOffs,
                       runId: r.run.id,
+                      onBackToPlan: () =>
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst),
                     ),
                   ),
                 ),

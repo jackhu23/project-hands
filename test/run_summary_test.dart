@@ -177,7 +177,11 @@ Future<void> openSummary(WidgetTester tester, String runId) async {
         .state<NavigatorState>(find.byType(Navigator))
         .push(
           MaterialPageRoute<void>(
-            builder: (_) => RunSummaryScreen(database: db, runId: runId),
+            builder: (_) => RunSummaryScreen(
+              runs: db.runs,
+              missLiftOffs: db.missLiftOffs,
+              runId: runId,
+            ),
           ),
         ),
   );
