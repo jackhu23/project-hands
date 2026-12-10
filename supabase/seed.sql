@@ -55,12 +55,14 @@ on conflict (id) do update set name = excluded.name;
 
 -- Writes only the columns of `tbl` that exist: the Auth tables differ between the
 -- hosted GoTrue version and the bare image CI uses. Upserts on id.
-create or replace function pg_temp.put(tbl regclass, vals jsonb) returns void
+create or replace function pg_temp.put(table_name text, vals jsonb) returns void
 language plpgsql as $$
 declare
   cols text;
   sets text;
+  tbl regclass := to_regclass(table_name);
 begin
+  if tbl is null then return; end if;
   select string_agg(quote_ident(attname), ', '),
          string_agg(format('%1$I = excluded.%1$I', attname), ', ')
            filter (where attname <> 'id')
@@ -98,7 +100,7 @@ select pg_temp.put('auth.identities', jsonb_build_object(
     'email', 'dana.whitfield@example.com', 'email_verified', true),
   'provider', 'email',
   'last_sign_in_at', now(), 'created_at', now(), 'updated_at', now()
-)) where to_regclass('auth.identities') is not null;
+));
 
 insert into public.ots
   (id, auth_user_id, clinic_id, full_name, credentials, phone, email)
