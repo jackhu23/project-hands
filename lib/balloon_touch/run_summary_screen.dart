@@ -57,31 +57,47 @@ final _placeholder = (
   misses: const <({int trial, Offset at})>[],
 );
 
+/// Where each Miss of an Exercise Run lifted off, in play-area pixels, as
+/// [HandsDatabase.missLiftOffs] gives them.
+typedef MissLiftOffs = Future<List<({int trial, Offset at})>> Function(
+  String runId,
+);
+
 String _plural(int n, String one, [String? many]) =>
     '$n ${n == 1 ? one : many ?? '${one}s'}';
 
 /// One Exercise Run explained: its result, stat cards, Reaction Time per
 /// balloon, where each balloon and Miss was, and a detail card. Loaded by
-/// [runId] from [database], so it works the same from a run and from My
-/// progress.
+/// [runId] through [runs] and [missLiftOffs], so it works the same from a
+/// run, from My progress, and in the OT web app.
 class RunSummaryScreen extends StatefulWidget {
   const RunSummaryScreen({
     super.key,
-    required this.database,
+    required this.runs,
+    required this.missLiftOffs,
     required this.runId,
     this.from,
     this.backLabel = 'Back to my progress',
+    this.patientActions = true,
   });
 
-  final HandsDatabase database;
+  /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
+  /// Level averages need them all.
+  final Future<List<RunRecord>> Function() runs;
+  final MissLiftOffs missLiftOffs;
   final String runId;
+
+  /// Whether to offer Back to today's plan and Go again, which only the
+  /// Patient has.
+  final bool patientActions;
 
   /// Where the header Back goes, read out; it pops when [from] is null.
   final String backLabel;
 
-  /// The Session whose run just ended, when arriving straight from it. Only
-  /// then does the screen offer Go again and play its entry motion.
-  final Session? from;
+  /// The Session whose run just ended and the database it saves to, when
+  /// arriving straight from it. Only then does the screen offer Go again and
+  /// play its entry motion.
+  final ({Session session, HandsDatabase database})? from;
 
   @override
   State<RunSummaryScreen> createState() => _RunSummaryScreenState();
@@ -112,14 +128,14 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   Future<_Loaded?> _load() async {
-    final runs = await widget.database.runs();
+    final runs = await widget.runs();
     final r = runs.where((r) => r.run.id == widget.runId).firstOrNull;
     if (r == null) return null;
     final area = Size(r.run.areaWidth, r.run.areaHeight);
     return (
       summary: summarizeRun(r, runs),
       misses: [
-        for (final m in await widget.database.missLiftOffs(r.run.id))
+        for (final m in await widget.missLiftOffs(r.run.id))
           (
             trial: m.trial,
             at: Offset(m.at.dx / area.width, m.at.dy / area.height),
@@ -160,8 +176,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => BalloonTouchHub(
-          database: widget.database,
-          patientId: from.patientId,
+          database: from.database,
+          patientId: from.session.patientId,
           initialTab: 1,
         ),
       ),
@@ -170,19 +186,18 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   void _goAgain() {
-    final from = widget.from!;
-    final run = from.exerciseRun;
+    final (:session, :database) = widget.from!;
+    final run = session.exerciseRun;
     // Created once here, not in the route builder, which can run again.
     final next = Session(
-      patientId: from.patientId,
+      patientId: session.patientId,
       balloonCount: run.balloonCount,
       difficultyLevel: run.difficultyLevel,
-      onChange: from.onChange,
+      onChange: session.onChange,
     );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            ExerciseScreen(session: next, database: widget.database),
+        builder: (_) => ExerciseScreen(session: next, database: database),
       ),
     );
   }
@@ -314,7 +329,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             children: [
               Expanded(child: _rise(3, _map(s, loaded.misses))),
               _rise(4, _detail(s)),
-              _rise(5, _buttons()),
+              if (widget.patientActions) _rise(5, _buttons()),
             ],
           ),
         ),

@@ -121,9 +121,10 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   void _showSummary() => Navigator.of(context).pushReplacement(
     MaterialPageRoute<void>(
       builder: (_) => RunSummaryScreen(
-        database: widget.database,
+        runs: widget.database.runs,
+        missLiftOffs: widget.database.missLiftOffs,
         runId: _session.exerciseRun.id,
-        from: _session,
+        from: (session: _session, database: widget.database),
       ),
     ),
   );

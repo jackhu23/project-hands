@@ -51,10 +51,24 @@ const _flex = [16, 8, 10, 8, 7, 10];
 /// Every Exercise Run, newest first: a count summary and runs by level on
 /// the left, and a table on the right, filtered by Difficulty Level, whose
 /// rows open each run's Run summary. Popped with true by Go to Practice.
+/// Loads through [runs] and [missLiftOffs], so the tablet and the OT web
+/// app can each pass their own source.
 class AllRunsScreen extends StatefulWidget {
-  const AllRunsScreen({super.key, required this.database});
+  const AllRunsScreen({
+    super.key,
+    required this.runs,
+    required this.missLiftOffs,
+    this.patientActions = true,
+  });
 
-  final HandsDatabase database;
+  /// Every ended Exercise Run, as [HandsDatabase.runs] gives them.
+  final Future<List<RunRecord>> Function() runs;
+
+  /// Passed on to each run's Run summary.
+  final MissLiftOffs missLiftOffs;
+
+  /// Whether to offer Go to Practice, which only the Patient has.
+  final bool patientActions;
 
   @override
   State<AllRunsScreen> createState() => _AllRunsScreenState();
@@ -88,7 +102,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
                   HandsSizes.allRunsPadBottom,
                 ),
                 child: LoadingSection<List<RunRecord>>(
-                  load: widget.database.runs,
+                  load: widget.runs,
                   placeholder: const [],
                   builder: (context, runs) => _body(runs),
                 ),
@@ -468,9 +482,11 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
     void open() => Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => RunSummaryScreen(
-          database: widget.database,
+          runs: widget.runs,
+          missLiftOffs: widget.missLiftOffs,
           runId: run.id,
           backLabel: 'Back to all runs',
+          patientActions: widget.patientActions,
         ),
       ),
     );
@@ -575,34 +591,35 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
             textAlign: TextAlign.center,
             style: HandsText.body,
           ),
-          Semantics(
-            button: true,
-            child: Material(
-              borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-              clipBehavior: Clip.antiAlias,
-              child: Ink(
-                height: HandsSizes.practiceButtonH,
-                decoration: const BoxDecoration(
-                  gradient: HandsGradients.brandButton,
-                ),
-                child: InkWell(
-                  onTap: () => Navigator.of(context).pop(true),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: HandsSizes.cardPad,
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        'Go to Practice',
-                        style: HandsText.completeButton,
+          if (widget.patientActions)
+            Semantics(
+              button: true,
+              child: Material(
+                borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  height: HandsSizes.practiceButtonH,
+                  decoration: const BoxDecoration(
+                    gradient: HandsGradients.brandButton,
+                  ),
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).pop(true),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HandsSizes.cardPad,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          'Go to Practice',
+                          style: HandsText.completeButton,
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     ),
