@@ -208,6 +208,7 @@ class _PhotoPanel extends StatelessWidget {
         children: [
           Semantics(
             label: 'Profile photo',
+            excludeSemantics: true,
             image: true,
             child: Container(
               width: _avatar,
@@ -565,14 +566,23 @@ class _UnpairLink extends StatelessWidget {
                 HandsColors.inkMuted,
                 HandsSizes.chipIcon - 6,
               ),
-              Text(
-                'Un-pair this tablet',
-                style: HandsText.caption.copyWith(
-                  fontWeight: FontWeight.w800,
-                  decoration: TextDecoration.underline,
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    style: HandsText.caption,
+                    children: [
+                      TextSpan(
+                        text: 'Un-pair this tablet',
+                        style: HandsText.caption.copyWith(
+                          fontWeight: FontWeight.w800,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                      const TextSpan(text: ' (for your OT)'),
+                    ],
+                  ),
                 ),
               ),
-              Text('(for your OT)', style: HandsText.caption),
             ],
           ),
         ),

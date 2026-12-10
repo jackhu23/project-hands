@@ -34,7 +34,7 @@ void profileTest(String name, Future<void> Function(WidgetTester) body) =>
     testWidgets(name, (tester) async {
       await body(tester);
       await tester.pumpWidget(const SizedBox());
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
     });
 
 Finder photoOf(List<int> bytes) => find.byWidgetPredicate(
@@ -221,7 +221,7 @@ void main() {
   profileTest('Un-pair this tablet opens the Un-pair dialog', (tester) async {
     await pumpProfile(tester);
 
-    await tester.tap(find.text('Un-pair this tablet'));
+    await tester.tap(find.bySemanticsLabel('Un-pair this tablet, for your OT'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
@@ -278,5 +278,12 @@ Future<void> pumpProfileOn(
       home: ProfileScreen(database: db, photos: photos ?? FakePhotos()),
     ),
   );
-  await tester.pump(const Duration(seconds: 1));
+  // The profile stream, then the Streak, read the database for real, which
+  // fake time cannot wait for.
+  for (var i = 0; i < 2; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump(const Duration(seconds: 1));
+  }
 }
