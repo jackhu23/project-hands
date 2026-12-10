@@ -3,9 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
+import 'package:hands/database.dart';
 import 'package:hands/models.dart';
 import 'package:hands/ot_web/main.dart';
 import 'package:hands/ot_web/ot_web_app.dart';
+import 'package:hands/ot_web/ot_shell.dart';
+import 'package:hands/theme.dart';
 
 const dana = OtDetails(
   fullName: 'Dana Whitfield',
@@ -31,6 +34,81 @@ FakeCloudBackend fake([List<PatientProfile> patients = const []]) {
   return backend;
 }
 
+/// Signed in, with Evelyn, Marcus and Rosa.
+FakeCloudBackend three() => fake([
+  patient('P-001', 'Evelyn Hart'),
+  patient('P-002', 'Marcus Bell'),
+  patient('P-003', 'Rosa Delgado'),
+])..signedIn = true;
+
+/// A completed Balloon Touch run, ended a minute after [at].
+RecordedRun run(String id, DateTime at, {int level = 2, int trials = 20}) {
+  final end = at.add(const Duration(minutes: 1));
+  return (
+    session: SessionRow(
+      id: 's-$id',
+      patientId: 'P-001',
+      startedAt: at,
+      endedAt: end,
+    ),
+    run: ExerciseRunRow(
+      id: id,
+      sessionId: 's-$id',
+      exercise: 'Balloon Touch',
+      difficultyLevel: level,
+      balloonCount: trials,
+      areaWidth: 1280,
+      areaHeight: 800,
+      startedAt: at,
+      endedAt: end,
+      outcome: RunOutcome.completed,
+    ),
+    trials: const [],
+    pauses: const [],
+    actions: const [],
+    touchSamples: const [],
+  );
+}
+
+/// Local midnight today: always today, never in the future.
+DateTime today() {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day);
+}
+
+/// The sidebar's search field.
+final search = inSidebar(find.byType(TextField));
+
+/// Finds within the Patient-list sidebar.
+Finder inSidebar(Finder f) =>
+    find.descendant(of: find.byType(PatientSidebar), matching: f);
+
+/// Text whose [part] is marked as a search match.
+Finder marked(String part) => find.byWidgetPredicate(
+  (w) =>
+      w is RichText &&
+      _spans(w.text).any(
+        (s) =>
+            s.text == part && s.style?.backgroundColor == HandsColors.redOnTeal,
+      ),
+);
+
+Iterable<TextSpan> _spans(InlineSpan span) sync* {
+  if (span is TextSpan) {
+    yield span;
+    for (final c in span.children ?? const <InlineSpan>[]) {
+      yield* _spans(c);
+    }
+  }
+}
+
+String location(WidgetTester tester) =>
+    GoRouter.of(tester.element(find.byType(Scaffold).first))
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .toString();
+
 Future<void> pumpApp(
   WidgetTester tester,
   FakeCloudBackend backend, {
@@ -50,6 +128,13 @@ Future<void> signIn(WidgetTester tester, String password) async {
   await tester.enterText(find.bySemanticsLabel('Email'), dana.email);
   await tester.enterText(find.bySemanticsLabel('Password'), password);
   await tester.tap(find.text('Sign in').last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> signOut(WidgetTester tester) async {
+  await tester.tap(find.text('Dana Whitfield'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Sign out'));
   await tester.pumpAndSettle();
 }
 
@@ -101,7 +186,7 @@ void main() {
     await signIn(tester, 'demo-password');
 
     expect(backend.signedIn, isTrue);
-    expect(find.text('P-001'), findsOneWidget);
+    expect(location(tester), '/patients/P-001/runs');
   });
 
   testWidgets('an OT with no Patients sees the no-Patients state', (
@@ -111,7 +196,13 @@ void main() {
 
     await signIn(tester, 'demo-password');
 
-    expect(find.text("You don't have any Patients yet."), findsOneWidget);
+    expect(find.text('Welcome, Dana'), findsOneWidget);
+    expect(
+      inSidebar(
+        find.text('No Patients yet. Add your first Patient to see them here.'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('signing in returns to the deep link that asked for it', (
@@ -125,7 +216,7 @@ void main() {
 
     await signIn(tester, 'demo-password');
 
-    expect(find.text('P-003'), findsOneWidget);
+    expect(location(tester), '/patients/P-003/runs');
   });
 
   testWidgets('a server failure at sign-in does not blame the password', (
@@ -147,11 +238,10 @@ void main() {
     ])..signedIn = true;
     await pumpApp(tester, backend, at: '/patients/P-002/runs');
 
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
+    await signOut(tester);
     await signIn(tester, 'demo-password');
 
-    expect(find.text('P-002'), findsOneWidget);
+    expect(location(tester), '/patients/P-002/runs');
   });
 
   testWidgets('a visit to / opens the Patient viewed last', (tester) async {
@@ -163,7 +253,7 @@ void main() {
 
     await visit(tester, '/');
 
-    expect(find.text('P-002'), findsOneWidget);
+    expect(location(tester), '/patients/P-002/runs');
   });
 
   for (final from in ['//other.site/x', 'https://other.site/x']) {
@@ -174,7 +264,7 @@ void main() {
 
       await signIn(tester, 'demo-password');
 
-      expect(find.text('P-001'), findsOneWidget);
+      expect(location(tester), '/patients/P-001/runs');
     });
   }
 
@@ -184,7 +274,7 @@ void main() {
       ..failNext = CloudFailure.offline;
     await pumpApp(tester, backend);
 
-    expect(find.text("Couldn't load your Patients."), findsOneWidget);
+    expect(find.text("Couldn't load this"), findsOneWidget);
   });
 
   testWidgets('signing out returns to Sign in and locks the pages', (
@@ -193,8 +283,7 @@ void main() {
     final backend = fake([patient('P-001', 'Evelyn Hart')])..signedIn = true;
     await pumpApp(tester, backend, at: '/patients/P-001/runs');
 
-    await tester.tap(find.text('Sign out'));
-    await tester.pumpAndSettle();
+    await signOut(tester);
 
     expect(backend.signedIn, isFalse);
     expect(find.text('HANDS · FOR OTs'), findsOneWidget);
@@ -220,5 +309,20 @@ void main() {
 
     expect(startLocation(url), '/sign-in?from=/patients/P-002/runs');
     expect(startLocation(Uri.parse('https://ot.example/')), '/');
+  });
+
+  testWidgets('typing "ar" keeps Evelyn and Marcus, marks "ar", says 2 of 3', (
+    tester,
+  ) async {
+    await pumpApp(tester, three());
+
+    await tester.enterText(search, 'ar');
+    await tester.pumpAndSettle();
+
+    expect(inSidebar(find.text('Evelyn Hart')), findsOneWidget);
+    expect(inSidebar(find.text('Marcus Bell')), findsOneWidget);
+    expect(inSidebar(find.text('Rosa Delgado')), findsNothing);
+    expect(inSidebar(marked('ar')), findsNWidgets(2));
+    expect(find.text('2 of 3'), findsOneWidget);
   });
 }
