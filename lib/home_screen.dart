@@ -10,6 +10,7 @@ import 'models.dart';
 import 'plan_rules.dart';
 import 'profile/profile_screen.dart';
 import 'theme.dart';
+import 'todays_plan.dart';
 import 'widgets/line_icon.dart';
 
 // Red line icons from the Home mockup (docs/design/reference_mockups).
@@ -28,7 +29,12 @@ const _flameIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
 
 /// What the Home header shows, as last cached: the Patient and their Streak.
-typedef _HeaderData = ({PatientProfile profile, Streak streak});
+typedef _HeaderData = ({
+  PatientProfile profile,
+  Streak streak,
+  PlanProgress progress,
+  String? nextPlanDay,
+});
 
 /// Home, "Today's plan": the hero with the Plan, and a card per Exercise.
 class HomeScreen extends StatefulWidget {
@@ -37,11 +43,20 @@ class HomeScreen extends StatefulWidget {
     required this.database,
     required this.backend,
     required this.patientId,
+    this.onRefresh,
+    this.syncFailed,
   });
 
   final HandsDatabase database;
   final CloudBackend backend;
   final String patientId;
+
+  /// Pull-to-refresh calls it before Home re-reads the local database; the
+  /// download hooks in here.
+  final Future<void> Function()? onRefresh;
+
+  /// Whether the last sync attempt failed, which shows the offline note.
+  final ValueListenable<bool>? syncFailed;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -49,6 +64,10 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late Future<_HeaderData?> _header = _loadHeader();
+  _HeaderData? _last;
+
+  /// Shows the "+1" beside the Streak badge until it finishes.
+  bool _plusOne = false;
 
   HandsDatabase get database => widget.database;
   String get patientId => widget.patientId;
@@ -57,10 +76,49 @@ class _HomeScreenState extends State<HomeScreen> {
     final state = await database.cachedPatientState();
     if (state == null) return null;
     final runs = await database.select(database.exerciseRuns).get();
-    return (
+    final now = DateTime.now();
+    final data = (
       profile: state.profile,
-      streak: streak(state.planHistory, runs, DateTime.now()),
+      streak: streak(state.planHistory, runs, now),
+      progress: planProgress(state.planHistory, runs, now),
+      nextPlanDay: nextPlanDayName(state.planHistory.lastOrNull?.plan, now),
     );
+    // shortcut: "+1 once per day" is the moment the Plan is finished while
+    // Home is open; it isn't kept across app restarts.
+    final before = _last;
+    _last = data;
+    if (before != null &&
+        !before.streak.advancedToday &&
+        data.streak.advancedToday &&
+        mounted) {
+      setState(() => _plusOne = true);
+    }
+    return data;
+  }
+
+  void _reload() {
+    final header = _loadHeader();
+    setState(() {
+      _header = header;
+    });
+  }
+
+  Future<void> _startItem(PlanItem item) async {
+    // Tracing can't be played yet.
+    if (item.exercise != 'Balloon Touch') return;
+    await startBalloonTouchRun(
+      context,
+      database,
+      patientId,
+      balloonCount: item.trials,
+      difficultyLevel: item.difficultyLevel,
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _refresh() async {
+    await widget.onRefresh?.call();
+    if (mounted) _reload();
   }
 
   /// Opens [page], and refreshes the header when the Patient comes back: a
@@ -122,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
             HandsSizes.heroMinH,
             HandsSizes.heroMaxH,
           );
-          return Stack(
+          final stack = Stack(
             // Every child is positioned, so the Stack fills the screen and
             // the cards below the hero still take taps.
             children: [
@@ -135,6 +193,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   builder: (context, snapshot) => _Hero(
                     height: heroH,
                     header: snapshot.data,
+                    plusOne: _plusOne,
+                    onPlusOneDone: () => setState(() => _plusOne = false),
+                    onStart: _startItem,
                     onProfile: () => _open(
                       context,
                       () => ProfileScreen(
@@ -186,7 +247,32 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              if (widget.syncFailed case final failed?)
+                Positioned(
+                  left: HandsSizes.heroPadH,
+                  right: HandsSizes.heroPadH,
+                  bottom: HandsSizes.gapXS,
+                  child: ValueListenableBuilder(
+                    valueListenable: failed,
+                    builder: (_, offline, _) => Center(
+                      child: offline ? const OfflineNote() : const SizedBox(),
+                    ),
+                  ),
+                ),
             ],
+          );
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            backgroundColor: HandsColors.white,
+            color: HandsColors.tealDeep,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                width: box.maxWidth,
+                height: box.maxHeight,
+                child: stack,
+              ),
+            ),
           );
         },
       ),
@@ -198,6 +284,9 @@ class _Hero extends StatelessWidget {
   const _Hero({
     required this.height,
     required this.header,
+    required this.plusOne,
+    required this.onPlusOneDone,
+    required this.onStart,
     required this.onProfile,
     required this.onTherapist,
     required this.onClearAll,
@@ -205,12 +294,21 @@ class _Hero extends StatelessWidget {
 
   final double height;
   final _HeaderData? header;
+  final bool plusOne;
+  final VoidCallback onPlusOneDone;
+  final void Function(PlanItem item) onStart;
   final VoidCallback onProfile, onTherapist;
   final VoidCallback? onClearAll;
 
   @override
   Widget build(BuildContext context) {
     final date = DateFormat('EEEE · d MMMM').format(DateTime.now());
+    final progress = header?.progress;
+    final done = progress != null && allDone(progress);
+    final subline = planSubline(
+      progress,
+      header?.profile.fullName.trim().split(RegExp(r'\s+')).first ?? '',
+    );
     return Container(
       height: height,
       decoration: const BoxDecoration(gradient: HandsGradients.brand),
@@ -246,7 +344,16 @@ class _Hero extends StatelessWidget {
                       spacing: HandsSizes.headerItemGap,
                       children: [
                         if (header case final h? when h.streak.days > 0)
-                          Flexible(child: _StreakBadge(h.streak)),
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: HandsSizes.gapXS,
+                              children: [
+                                Flexible(child: _StreakBadge(h.streak)),
+                                if (plusOne) PlusOneChip(onDone: onPlusOneDone),
+                              ],
+                            ),
+                          ),
                         if (header case final h?)
                           Flexible(
                             child: _PatientChip(h.profile, onTap: onProfile),
@@ -259,44 +366,60 @@ class _Hero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: HandsSizes.heroGap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: HandsSizes.gapS,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HandsSizes.pillPadH,
-                          vertical: HandsSizes.pillPadV,
-                        ),
-                        decoration: BoxDecoration(
-                          color: HandsColors.pinkPill,
-                          borderRadius: BorderRadius.circular(
-                            HandsSizes.radiusPill,
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: HandsSizes.gapS,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HandsSizes.pillPadH,
+                            vertical: HandsSizes.pillPadV,
+                          ),
+                          decoration: BoxDecoration(
+                            color: HandsColors.pinkPill,
+                            borderRadius: BorderRadius.circular(
+                              HandsSizes.radiusPill,
+                            ),
+                          ),
+                          child: Text(
+                            date.toUpperCase(),
+                            style: HandsText.pill,
                           ),
                         ),
-                        child: Text(date.toUpperCase(), style: HandsText.pill),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text("Today's plan", style: HandsText.heroTitle),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: HandsSizes.gap),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: HandsSizes.planMaxW,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            done ? 'All done for today' : "Today's plan",
+                            style: done
+                                ? HandsText.heroTitle.copyWith(fontSize: 48)
+                                : HandsText.heroTitle,
+                          ),
+                        ),
+                        if (subline != null)
+                          Text(subline, style: HandsText.bodyOnTeal),
+                      ],
                     ),
-                    child: const _PlanChecklist(),
                   ),
-                ),
-              ],
+                  const SizedBox(width: HandsSizes.gap),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: HandsSizes.planMaxW,
+                      ),
+                      child: PlanPanel(
+                        progress: progress,
+                        nextPlanDay: header?.nextPlanDay,
+                        onStart: onStart,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -476,31 +599,6 @@ class _PlaceholderPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(title, style: HandsText.sectionTitle)),
-  );
-}
-
-/// Today's Plan. No Plan can be set yet, so it shows its empty state.
-class _PlanChecklist extends StatelessWidget {
-  const _PlanChecklist();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(HandsSizes.gapXS),
-    decoration: BoxDecoration(
-      color: HandsColors.onTealFill,
-      border: Border.all(color: HandsColors.onTealLine),
-      borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-    ),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: HandsSizes.planRowH),
-      padding: const EdgeInsets.symmetric(horizontal: HandsSizes.pillPadH),
-      alignment: Alignment.centerLeft,
-      child: Text(
-        "Your therapist hasn't set a plan yet",
-        style: HandsText.bodyOnTeal,
-      ),
-    ),
   );
 }
 
