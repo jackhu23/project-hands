@@ -45,6 +45,12 @@ begin
       role, 'public.patient_number', 'usage, select, update'
     ), role || ' can use the Patient ID sequence';
   end loop;
+  assert has_function_privilege(
+    'service_role', 'public.next_patient_id()', 'execute'
+  ), 'service_role can''t assign Patient IDs';
+  assert has_sequence_privilege(
+    'service_role', 'public.patient_number', 'usage, select'
+  ), 'service_role can''t use the Patient ID sequence';
 end;
 $$;
 
@@ -121,6 +127,24 @@ begin
         = (item, 0, 2, 20, 2))
     from public.plan_items where plan_version_id = old_version
   ), 'the old version''s items changed';
+  -- Items that aren't an array save nothing.
+  begin
+    perform public.save_plan('P-001', '{1}', null);
+    assert false, 'saved a Plan with null items';
+  exception when raise_exception then null;
+  end;
+  begin
+    perform public.save_plan('P-001', '{1}', '{"exercise": "x"}');
+    assert false, 'saved a Plan with items that aren''t an array';
+  exception when raise_exception then null;
+  end;
+  -- A version can't be dated before the newest one.
+  begin
+    insert into public.plan_versions (patient_id, weekdays, effective_from)
+    values ('P-001', '{1}', '2026-01-01T00:00:00Z');
+    assert false, 'saved a backdated Plan version';
+  exception when raise_exception then null;
+  end;
   assert (select count(*) from public.plan_versions) = 2;
 end;
 $$;

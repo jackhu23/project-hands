@@ -43,6 +43,8 @@ $$;
 -- Only the create-Patient Edge Function (service role) assigns Patient IDs.
 revoke all on function public.next_patient_id() from public, anon, authenticated;
 revoke all on sequence public.patient_number from public, anon, authenticated;
+grant execute on function public.next_patient_id() to service_role;
+grant usage, select on sequence public.patient_number to service_role;
 
 create table public.patients (
   id text not null default public.next_patient_id(),
@@ -144,6 +146,26 @@ begin
 end;
 $$;
 
+create function public.refuse_backdated_plan() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.plan_versions
+    where patient_id = new.patient_id
+      and effective_from >= new.effective_from
+  ) then
+    raise exception 'A new Plan version must take effect after the newest one';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger plan_versions_never_backdated
+before insert on public.plan_versions
+for each row execute function public.refuse_backdated_plan();
+
 create trigger plan_items_only_in_newest_version
 before insert on public.plan_items
 for each row execute function public.refuse_item_in_old_plan();
@@ -163,6 +185,9 @@ as $$
 declare
   version public.plan_versions;
 begin
+  if items is null or jsonb_typeof(items) <> 'array' then
+    raise exception 'items must be a JSON array';
+  end if;
   -- clock_timestamp, not now(): two saves in one transaction stay ordered.
   insert into public.plan_versions (patient_id, weekdays, effective_from)
   values (save_plan.patient_id, save_plan.weekdays, clock_timestamp())
