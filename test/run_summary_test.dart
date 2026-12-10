@@ -9,6 +9,7 @@ import 'package:hands/balloon_touch/run_summary_screen.dart';
 import 'package:hands/balloon_touch/session.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
+import 'package:hands/therapist/ot_note_card.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import 'tablet_sizes.dart';
@@ -180,6 +181,7 @@ Future<void> openSummary(WidgetTester tester, String runId) async {
             builder: (_) => RunSummaryScreen(
               runs: db.runs,
               missLiftOffs: db.missLiftOffs,
+              otNote: () => cachedOtNote(db),
               runId: runId,
             ),
           ),
@@ -642,7 +644,59 @@ void main() {
     });
   });
 
+  group('OT note', () {
+    testWidgets('shows the cached OT note', (tester) async {
+      final db = await pumpApp(tester);
+      final id = await seedRun(db, threeTrials);
+      await openSummary(tester, id);
+      expect(find.text('FROM YOUR THERAPIST'), findsOneWidget);
+      expect(find.text('Great progress this week!'), findsOneWidget);
+      expect(find.text('Updated Dec 5'), findsOneWidget);
+    });
+
+    testWidgets('shows the empty state without one', (tester) async {
+      final db = await pumpApp(tester);
+      await cacheOtNote(db, null);
+      final id = await seedRun(db, threeTrials);
+      await openSummary(tester, id);
+      expect(find.text('No note from your therapist yet'), findsOneWidget);
+    });
+
+    testWidgets('a note that fails to load leaves the run showing', (
+      tester,
+    ) async {
+      final db = await pumpApp(tester);
+      final id = await seedRun(db, threeTrials);
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => RunSummaryScreen(
+                  runs: db.runs,
+                  missLiftOffs: db.missLiftOffs,
+                  otNote: () => Future.error(StateError('offline')),
+                  runId: id,
+                ),
+              ),
+            ),
+      );
+      await settle(tester);
+
+      expect(find.text("Couldn't load this"), findsNothing);
+      expect(find.text('THIS RUN'), findsOneWidget);
+      expect(find.text('No note from your therapist yet'), findsOneWidget);
+    });
+  });
+
   group('fits every tablet', () {
+    testWidgets('with a 280-character OT note', (tester) async {
+      final db = await pumpApp(tester);
+      await cacheOtNote(db, (text: longNote, updatedAt: DateTime(2026, 12, 5)));
+      final id = await seedRun(db, threeTrials);
+      await expectFitsTablets(tester, () => openSummary(tester, id));
+    });
+
     testWidgets('completed', (tester) async {
       final db = await pumpApp(tester);
       final id = await seedRun(db, threeTrials);

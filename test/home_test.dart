@@ -155,6 +155,8 @@ void main() {
     await tester.tap(find.text('My therapist'));
     await settle(tester);
 
+    expect(find.text('MY THERAPIST'), findsOneWidget);
+    expect(find.text('(217) 555-0142'), findsOneWidget);
     expect(find.text("Today's plan"), findsNothing);
     expect(find.text('Clear all data'), findsNothing);
   });

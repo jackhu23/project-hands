@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../database.dart';
+import '../models.dart';
+import '../therapist/ot_note_card.dart';
 import '../theme.dart';
-import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
 import 'history_screen.dart';
 import 'metrics.dart';
@@ -63,11 +64,10 @@ class _MyProgressTabState extends State<MyProgressTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: HandsSizes.noteGap,
             children: [
-              LoadingSection<String?>(
-                // Therapist notes arrive with therapist mode.
-                load: () async => null,
+              LoadingSection<OtNote?>(
+                load: () => cachedOtNote(widget.database),
                 placeholder: null,
-                builder: (_, note) => _NoteCard(note),
+                builder: (_, note) => OtNoteCard(note),
               ),
               Expanded(
                 child: _card(
@@ -83,6 +83,7 @@ class _MyProgressTabState extends State<MyProgressTab> {
                           builder: (_) => AllRunsScreen(
                             runs: widget.database.runs,
                             missLiftOffs: widget.database.missLiftOffs,
+                            otNote: () => cachedOtNote(widget.database),
                           ),
                         ),
                       );
@@ -244,6 +245,7 @@ class _MyProgressTabState extends State<MyProgressTab> {
                     builder: (_) => RunSummaryScreen(
                       runs: widget.database.runs,
                       missLiftOffs: widget.database.missLiftOffs,
+                      otNote: () => cachedOtNote(widget.database),
                       runId: r.run.id,
                       onBackToPlan: () =>
                           Navigator.of(context)
@@ -535,42 +537,4 @@ class _Chart extends StatelessWidget {
       ],
     );
   }
-}
-
-class _NoteCard extends StatelessWidget {
-  const _NoteCard(this.note);
-
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: HandsSizes.sideCardPadH,
-      vertical: HandsSizes.notePadV,
-    ),
-    decoration: BoxDecoration(
-      color: HandsColors.pinkCard,
-      borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: HandsSizes.gapS,
-      children: [
-        lineIcon(noteIcon, HandsColors.red, HandsSizes.noteIcon),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 2,
-            children: [
-              Text('FROM YOUR THERAPIST', style: HandsText.noteLabel),
-              Text(
-                note ?? 'No note from your therapist yet',
-                style: HandsText.note,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }

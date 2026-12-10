@@ -93,7 +93,8 @@ void main() {
     await openProgress(tester);
 
     expect(find.text('No runs yet'), findsWidgets);
-    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.text('Great progress this week!'), findsOneWidget);
+    expect(find.text('Updated Dec 5'), findsOneWidget);
     expect(find.text('All levels'), findsOneWidget);
     expect(find.textContaining(RegExp(r'^Level \d$')), findsNothing);
     expect(stat('Runs completed 0'), findsOneWidget);
@@ -274,6 +275,37 @@ void main() {
     expect(tester.getSize(find.bySemanticsLabel(RegExp('latest'))), first);
   });
 
+  testWidgets('My progress shows the empty note state without an OT note', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    await cacheOtNote(db, null);
+    await tapAndSettle(tester, find.text('Balloon Touch'));
+    await openProgress(tester);
+
+    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.textContaining('Updated'), findsNothing);
+  });
+
+  testWidgets('a blank OT note counts as no note', (tester) async {
+    final db = await pumpApp(tester);
+    await cacheOtNote(db, (text: '  ', updatedAt: DateTime(2026, 12, 5)));
+    await tapAndSettle(tester, find.text('Balloon Touch'));
+    await openProgress(tester);
+
+    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.textContaining('Updated'), findsNothing);
+  });
+
+  testWidgets('a long OT note fits every tablet size', (tester) async {
+    await expectFitsTablets(tester, () async {
+      final db = await pumpApp(tester);
+      await cacheOtNote(db, (text: longNote, updatedAt: DateTime(2026, 12, 5)));
+      await tapAndSettle(tester, find.text('Balloon Touch'));
+      await openProgress(tester);
+    });
+  });
+
   testWidgets('a history query that never completes shows skeletons, then '
       "Couldn't load this", (tester) async {
     final db = StuckDatabase();
@@ -285,7 +317,8 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is Skeletonizer), findsWidgets);
     await tester.pump(const Duration(seconds: 10));
     expect(find.text("Couldn't load this"), findsNWidgets(3));
-    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.text('Great progress this week!'), findsOneWidget);
+    expect(find.text('Updated Dec 5'), findsOneWidget);
   });
 
   testWidgets('My progress and All runs fit every tablet size', (tester) async {
