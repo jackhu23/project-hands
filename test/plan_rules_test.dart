@@ -130,6 +130,27 @@ void main() {
       expect(p.done, [item(level: 2), item()]);
       expect(p.total, 2);
     });
+    test('a Plan whose items all have no runs is a no-Plan day', () {
+      final p = planProgress(
+        [
+          version(day(1), [item(runs: 0)]),
+        ],
+        [run(day(16, 9))],
+        today,
+      );
+      expect(p.day, PlanDay.noPlan);
+    });
+
+    test('a UTC date (as from the cloud) is read as its local day', () {
+      final history = [
+        version(day(1), [item()]),
+      ];
+      // Late or early local times land on another UTC date in most zones.
+      for (final t in [day(16, 21), DateTime(2026, 3, 16, 0, 30)]) {
+        final p = planProgress(history, [run(day(16, 9))], t.toUtc());
+        expect(p.done, [item()], reason: '$t');
+      }
+    });
   });
 
   group('Streak, the 7 cases in 03-data-and-api.md section 4', () {
@@ -215,6 +236,50 @@ void main() {
         today,
       );
       expect(s.days, 1);
+      expect(s.advancedToday, isTrue);
+    });
+  });
+
+  group('Streak, beyond the spec cases', () {
+    test('a Plan day the OT turns into a Rest day at noon, unfinished, is '
+        'skipped', () {
+      // 2026-03-15 is a Sunday.
+      final s = streak(
+        [
+          version(day(10), [item()]),
+          version(day(15, 12), [item()], weekdays: {1, 2, 3, 4, 5, 6}),
+        ],
+        [
+          for (final d in [10, 11, 12, 13, 14, 16]) run(day(d, 9)),
+        ],
+        today,
+      );
+      expect(s.days, 6);
+      expect(s.advancedToday, isTrue);
+    });
+
+    test('a Plan whose items all have no runs never counts', () {
+      final s = streak(
+        [
+          version(day(10), [item(runs: 0)]),
+        ],
+        [for (var d = 10; d <= 16; d++) run(day(d, 9))],
+        today,
+      );
+      expect(s.days, 0);
+      expect(s.advancedToday, isFalse);
+    });
+
+    test('UTC Plan times and today (as from the cloud) use local days', () {
+      // Saved at 21:00 local on the 14th, which is often the 15th in UTC.
+      final s = streak(
+        [
+          version(day(14, 21).toUtc(), [item()]),
+        ],
+        [run(day(14, 22)), run(day(15, 9)), run(day(16, 9))],
+        day(16, 21).toUtc(),
+      );
+      expect(s.days, 3);
       expect(s.advancedToday, isTrue);
     });
   });

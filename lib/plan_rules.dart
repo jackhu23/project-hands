@@ -28,9 +28,15 @@ PlanProgress planProgress(
   List<ExerciseRunRow> runs,
   DateTime date,
 ) {
-  final start = DateTime(date.year, date.month, date.day);
-  final end = DateTime(date.year, date.month, date.day + 1);
+  final start = _localDay(date);
+  final end = DateTime(start.year, start.month, start.day + 1);
   return _progress(_planAt(history, end, inclusive: false), start, runs);
+}
+
+/// Local midnight of [t]; cloud timestamps arrive in UTC.
+DateTime _localDay(DateTime t) {
+  final l = t.toLocal();
+  return DateTime(l.year, l.month, l.day);
 }
 
 /// The newest Plan in [history] (oldest first) in effect at [instant].
@@ -48,7 +54,7 @@ Plan? _planAt(
     ?.plan;
 
 PlanProgress _progress(Plan? plan, DateTime start, List<ExerciseRunRow> runs) {
-  if (plan == null || plan.items.isEmpty) {
+  if (plan == null || plan.items.every((i) => i.runs < 1)) {
     return const PlanProgress(PlanDay.noPlan, [], []);
   }
   if (!plan.weekdays.contains(start.weekday)) {
@@ -129,12 +135,11 @@ Streak streak(
     return both.any((p) => p.day != PlanDay.planDay) ? null : false;
   }
 
-  final start = DateTime(today.year, today.month, today.day);
+  final start = _localDay(today);
   final advancedToday = finished(start) ?? false;
   var days = advancedToday ? 1 : 0;
   if (history.isEmpty) return (days: days, advancedToday: advancedToday);
-  final from = history.first.effectiveFrom;
-  final first = DateTime(from.year, from.month, from.day);
+  final first = _localDay(history.first.effectiveFrom);
   for (
     var d = DateTime(start.year, start.month, start.day - 1);
     !d.isBefore(first);
