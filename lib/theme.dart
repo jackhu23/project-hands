@@ -58,6 +58,10 @@ abstract final class HandsColors {
   static const zebra = Color(0xFFF7FAFB); // odd table rows
   static const stoppedBar = Color(0xFFF0A3B0); // stopped runs in a bar
 
+  // OT web app
+  static const webCanvas = Color(0xFFF4F7F8); // page background
+  static const streakFlame = Color(0xFFFFD166); // flame on the streakFire badge
+
   // Run screen play area (radial: centre to edge)
   static const stageCentre = Color(0xFFFFFFFF);
   static const stageMid = Color(0xFFF3F8FA);
@@ -100,6 +104,13 @@ abstract final class HandsGradients {
     begin: Alignment(-1.0, -0.27),
     end: Alignment(1.0, 0.27),
     colors: [Color(0xF50A8199), Color(0xF7003A4E)],
+  );
+
+  /// Streak badge on an "all done" day, with white text.
+  static const streakFire = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
   );
 
   /// Run-screen play area.
@@ -277,6 +288,16 @@ abstract final class HandsSizes {
   static const chevron = 22.0;
   static const practiceButtonH = 60.0;
 
+  // OT web app (designed at 1440 wide, holds up at 1280)
+  static const webCardMaxW = 440.0; // Sign in card
+  static const webCardPad = 40.0;
+  static const webLogoTop = 56.0;
+  static const webLogoH = 44.0;
+  static const webInputH = 48.0;
+  static const webButtonH = 52.0;
+  static const radiusInput = 10.0;
+  static const webMinTouch = 40.0;
+
   static const balloonW = 134.0;
   static const balloonH = 178.0; // includes string; hit area is the body only
 }
@@ -421,6 +442,15 @@ abstract final class HandsText {
   static final runDate = _n(17, FontWeight.w800, HandsColors.ink);
   static final runTime = _n(14, FontWeight.w400, HandsColors.inkMuted);
   static final cellMuted = _n(16, FontWeight.w700, HandsColors.inkMuted);
+  // OT web app
+  static final webEyebrow = _n(13, FontWeight.w800, HandsColors.red, ls: 1.5);
+  static final webTitle = _n(32, FontWeight.w900, HandsColors.tealHeading);
+  static final webLabel = _n(15, FontWeight.w800, HandsColors.ink);
+  static final webInput = _n(16, FontWeight.w400, HandsColors.ink);
+  static final webButton = _n(18, FontWeight.w900, HandsColors.white);
+  static final webHint = _n(15, FontWeight.w400, HandsColors.inkMuted);
+  static final webError = _n(15, FontWeight.w700, HandsColors.redDeep);
+  static final webFooter = _n(15, FontWeight.w400, HandsColors.onTealMuted);
   static final statusPill = _n(
     13,
     FontWeight.w800,
