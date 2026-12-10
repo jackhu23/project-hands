@@ -7,6 +7,8 @@
 
 -- Start from nothing, then grant back only what the apps need.
 revoke all on all tables in schema public from anon, authenticated;
+-- And for tables later migrations add, which Supabase would otherwise open up.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
 
 -- Helpers that read the ownership tables as their owner, so a policy on one
 -- table can look at another without the two policies recursing.
@@ -46,6 +48,27 @@ as $$
   select ot_id from public.patients where auth_user_id = (select auth.uid());
 $$;
 
+-- Photo folders in Storage: a Patient's is named by their ID, an OT's by theirs.
+create function public.is_my_ot_folder(folder text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.ots
+    where id::text = folder and auth_user_id = (select auth.uid())
+  );
+$$;
+
+create function public.can_read_ot_folder(folder text) returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select public.is_my_ot_folder(folder) or exists (
+    select 1 from public.ots
+    where id::text = folder and id = public.my_tablets_ot_id()
+  );
+$$;
+
 -- The Clinic of the OT, or of the tablet's OT.
 create function public.my_clinic_ids() returns setof uuid
 language sql stable security definer
@@ -58,19 +81,28 @@ $$;
 revoke all on function
   public.is_my_patient(text), public.is_this_tablet(text),
   public.can_read_patient(text), public.my_tablets_ot_id(),
-  public.my_clinic_ids(), public.save_plan(text, integer[], jsonb)
+  public.my_clinic_ids(), public.save_plan(text, integer[], jsonb),
+  public.is_my_ot_folder(text), public.can_read_ot_folder(text)
 from public, anon;
 grant execute on function
   public.is_my_patient(text), public.is_this_tablet(text),
   public.can_read_patient(text), public.my_tablets_ot_id(),
-  public.my_clinic_ids(), public.save_plan(text, integer[], jsonb)
+  public.my_clinic_ids(), public.save_plan(text, integer[], jsonb),
+  public.is_my_ot_folder(text), public.can_read_ot_folder(text)
 to authenticated;
+grant execute on function public.save_plan(text, integer[], jsonb) to service_role;
 
 -- What the OT sets.
 
 grant select on public.clinics to authenticated;
 create policy clinics_read on public.clinics for select to authenticated
 using (id in (select public.my_clinic_ids()));
+
+-- A photo lives in its owner's folder of the photos bucket, never another's.
+alter table public.ots add constraint ots_photo_in_own_folder
+check (photo_path is null or photo_path like id::text || '/%');
+alter table public.patient_profiles add constraint profiles_photo_in_own_folder
+check (photo_path is null or photo_path like patient_id || '/%');
 
 grant select on public.ots to authenticated;
 grant update (full_name, credentials, phone, email, photo_path)
@@ -101,12 +133,16 @@ create policy profiles_update on public.patient_profiles for update to authentic
 using (public.can_read_patient(patient_id))
 with check (public.can_read_patient(patient_id));
 
--- A tablet may change only the photo of the profile it can read.
+-- A tablet may change only the photo of the profile it can read, and nobody
+-- may date a photo change in the future (the latest change wins).
 create function public.refuse_tablet_profile_edit() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  if new.photo_changed_at > now() then
+    raise exception 'A photo change can''t be dated in the future';
+  end if;
   if public.is_this_tablet(old.patient_id)
     and (to_jsonb(new) - 'photo_path' - 'photo_changed_at')
       is distinct from (to_jsonb(old) - 'photo_path' - 'photo_changed_at')
@@ -217,4 +253,36 @@ with check (exists (
   join public.exercise_runs r on r.id = t.exercise_run_id
   join public.sessions s on s.id = r.session_id
   where a.id = action_id and public.is_this_tablet(s.patient_id)
+));
+
+-- Photos (the private photos bucket), by folder: P-xxx/... for a Patient, and
+-- the OT's id/... for an OT. The OT and the Patient's tablet read both
+-- (the tablet shows its OT's photo); each writes only their own.
+create policy photos_read on storage.objects for select to authenticated
+using (bucket_id = 'photos' and (
+  public.can_read_patient(split_part(name, '/', 1))
+  or public.can_read_ot_folder(split_part(name, '/', 1))
+));
+create policy photos_insert on storage.objects for insert to authenticated
+with check (bucket_id = 'photos' and (
+  public.is_this_tablet(split_part(name, '/', 1))
+  or public.is_my_patient(split_part(name, '/', 1))
+  or public.is_my_ot_folder(split_part(name, '/', 1))
+));
+create policy photos_update on storage.objects for update to authenticated
+using (bucket_id = 'photos' and (
+  public.is_this_tablet(split_part(name, '/', 1))
+  or public.is_my_patient(split_part(name, '/', 1))
+  or public.is_my_ot_folder(split_part(name, '/', 1))
+))
+with check (bucket_id = 'photos' and (
+  public.is_this_tablet(split_part(name, '/', 1))
+  or public.is_my_patient(split_part(name, '/', 1))
+  or public.is_my_ot_folder(split_part(name, '/', 1))
+));
+create policy photos_delete on storage.objects for delete to authenticated
+using (bucket_id = 'photos' and (
+  public.is_this_tablet(split_part(name, '/', 1))
+  or public.is_my_patient(split_part(name, '/', 1))
+  or public.is_my_ot_folder(split_part(name, '/', 1))
 ));
