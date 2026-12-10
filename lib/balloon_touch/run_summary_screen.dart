@@ -8,9 +8,7 @@ import '../theme.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
-import 'exercise_screen.dart';
 import 'history_screen.dart';
-import 'hub_screen.dart';
 import 'metrics.dart';
 import 'session.dart';
 
@@ -76,9 +74,10 @@ class RunSummaryScreen extends StatefulWidget {
     required this.runs,
     required this.missLiftOffs,
     required this.runId,
-    this.from,
     this.backLabel = 'Back to my progress',
-    this.patientActions = true,
+    this.onBack,
+    this.onBackToPlan,
+    this.onGoAgain,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
@@ -87,17 +86,18 @@ class RunSummaryScreen extends StatefulWidget {
   final MissLiftOffs missLiftOffs;
   final String runId;
 
-  /// Whether to offer Back to today's plan and Go again, which only the
-  /// Patient has.
-  final bool patientActions;
-
-  /// Where the header Back goes, read out; it pops when [from] is null.
+  /// Where the header Back goes, read out.
   final String backLabel;
 
-  /// The Session whose run just ended and the database it saves to, when
-  /// arriving straight from it. Only then does the screen offer Go again and
-  /// play its entry motion.
-  final ({Session session, HandsDatabase database})? from;
+  /// Where Back and the system back go; null pops.
+  final VoidCallback? onBack;
+
+  /// The Patient's Back to today's plan; null hides it.
+  final VoidCallback? onBackToPlan;
+
+  /// The Patient's Go again, given only straight after the run, which is
+  /// also when the entry motion plays; null hides it.
+  final VoidCallback? onGoAgain;
 
   @override
   State<RunSummaryScreen> createState() => _RunSummaryScreenState();
@@ -147,7 +147,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   void _onLoaded(_Loaded? loaded) {
     setState(() => _run = loaded?.summary.run);
     if (loaded != null &&
-        widget.from != null &&
+        widget.onGoAgain != null &&
         !MediaQuery.disableAnimationsOf(context)) {
       _entry.forward(from: 0);
     }
@@ -165,42 +165,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
       : '${_run!.exercise} results, '
             '${DateFormat('d MMMM y').format(_run!.startedAt)}, ${_time(_run!)}';
 
-  /// To My progress: popped back to when opened from there, or a fresh hub
-  /// on that tab after a run.
-  void _back() {
-    final from = widget.from;
-    if (from == null) {
-      Navigator.of(context).pop();
-      return;
-    }
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute<void>(
-        builder: (_) => BalloonTouchHub(
-          database: from.database,
-          patientId: from.session.patientId,
-          initialTab: 1,
-        ),
-      ),
-      (route) => route.isFirst,
-    );
-  }
-
-  void _goAgain() {
-    final (:session, :database) = widget.from!;
-    final run = session.exerciseRun;
-    // Created once here, not in the route builder, which can run again.
-    final next = Session(
-      patientId: session.patientId,
-      balloonCount: run.balloonCount,
-      difficultyLevel: run.difficultyLevel,
-      onChange: session.onChange,
-    );
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => ExerciseScreen(session: next, database: database),
-      ),
-    );
-  }
+  void _back() => (widget.onBack ?? Navigator.of(context).pop)();
 
   void _toggle(int number) =>
       setState(() => _selected = _selected == number ? null : number);
@@ -208,7 +173,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   @override
   Widget build(BuildContext context) => PopScope(
     // The system back goes where the header's Back does.
-    canPop: widget.from == null,
+    canPop: widget.onBack == null,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _back();
     },
@@ -266,7 +231,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
               borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
             ),
           ),
-          child: Text('Back to my progress', style: HandsText.buttonSmall),
+          child: Text(widget.backLabel, style: HandsText.buttonSmall),
         ),
       ],
     ),
@@ -329,7 +294,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             children: [
               Expanded(child: _rise(3, _map(s, loaded.misses))),
               _rise(4, _detail(s)),
-              if (widget.patientActions) _rise(5, _buttons()),
+              if (widget.onBackToPlan != null || widget.onGoAgain != null)
+                _rise(5, _buttons()),
             ],
           ),
         ),
@@ -838,42 +804,46 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.summaryButtonGap,
       children: [
-        Semantics(
-          button: true,
-          child: Material(
-            borderRadius: radius,
-            clipBehavior: Clip.antiAlias,
-            child: Ink(
-              height: HandsSizes.summaryPrimaryH,
-              decoration: const BoxDecoration(
-                gradient: HandsGradients.brandButton,
-              ),
-              child: InkWell(
-                onTap: () =>
-                    Navigator.of(context).popUntil((route) => route.isFirst),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  spacing: HandsSizes.controlGap,
-                  children: [
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          "Back to today's plan",
-                          style: HandsText.completeButton,
+        if (widget.onBackToPlan case final onTap?)
+          Semantics(
+            button: true,
+            child: Material(
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: Ink(
+                height: HandsSizes.summaryPrimaryH,
+                decoration: const BoxDecoration(
+                  gradient: HandsGradients.brandButton,
+                ),
+                child: InkWell(
+                  onTap: onTap,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: HandsSizes.controlGap,
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            "Back to today's plan",
+                            style: HandsText.completeButton,
+                          ),
                         ),
                       ),
-                    ),
-                    lineIcon(arrowIcon, HandsColors.white, HandsSizes.ctaIcon),
-                  ],
+                      lineIcon(
+                        arrowIcon,
+                        HandsColors.white,
+                        HandsSizes.ctaIcon,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        if (widget.from != null)
+        if (widget.onGoAgain case final onGoAgain?)
           OutlinedButton(
-            onPressed: _goAgain,
+            onPressed: onGoAgain,
             style: OutlinedButton.styleFrom(
               fixedSize: const Size.fromHeight(HandsSizes.summaryGoAgainH),
               side: const BorderSide(

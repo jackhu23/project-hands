@@ -245,6 +245,9 @@ class _MyProgressTabState extends State<MyProgressTab> {
                       runs: widget.database.runs,
                       missLiftOffs: widget.database.missLiftOffs,
                       runId: r.run.id,
+                      onBackToPlan: () =>
+                          Navigator.of(context)
+                              .popUntil((route) => route.isFirst),
                     ),
                   ),
                 ),

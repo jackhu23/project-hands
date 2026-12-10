@@ -58,6 +58,7 @@ class AllRunsScreen extends StatefulWidget {
     super.key,
     required this.runs,
     required this.missLiftOffs,
+    this.backLabel = 'Back to my progress',
     this.patientActions = true,
   });
 
@@ -67,7 +68,11 @@ class AllRunsScreen extends StatefulWidget {
   /// Passed on to each run's Run summary.
   final MissLiftOffs missLiftOffs;
 
-  /// Whether to offer Go to Practice, which only the Patient has.
+  /// Where the header Back goes, read out.
+  final String backLabel;
+
+  /// Whether to offer the Patient's Go to Practice here, and Back to
+  /// today's plan on each Run summary.
   final bool patientActions;
 
   @override
@@ -84,12 +89,12 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const GradientHeader(
+          GradientHeader(
             // shortcut: Balloon Touch is the only Exercise; take the name
             // from the runs once Tracing is recorded.
             eyebrow: 'BALLOON TOUCH',
             title: 'All runs',
-            backLabel: 'Back to my progress',
+            backLabel: widget.backLabel,
           ),
           Expanded(
             child: SafeArea(
@@ -486,7 +491,9 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
           missLiftOffs: widget.missLiftOffs,
           runId: run.id,
           backLabel: 'Back to all runs',
-          patientActions: widget.patientActions,
+          onBackToPlan: widget.patientActions
+              ? () => Navigator.of(context).popUntil((route) => route.isFirst)
+              : null,
         ),
       ),
     );

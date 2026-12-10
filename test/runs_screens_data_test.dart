@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/balloon_touch/history_screen.dart';
+import 'package:hands/balloon_touch/run_summary_screen.dart';
 import 'package:hands/balloon_touch/session.dart';
 import 'package:hands/database.dart';
 import 'package:hands/theme.dart';
@@ -48,12 +49,8 @@ RunRecord _run() {
   );
 }
 
-/// Opens All runs over a blank page, with [runs] passed straight in.
-Future<void> _openAllRuns(
-  WidgetTester tester,
-  List<RunRecord> runs, {
-  bool patientActions = true,
-}) async {
+/// Opens [screen] over a blank page on a landscape tablet.
+Future<void> _open(WidgetTester tester, Widget screen) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -62,19 +59,45 @@ Future<void> _openAllRuns(
   );
   tester
       .state<NavigatorState>(find.byType(Navigator))
-      .push(
-        MaterialPageRoute<void>(
-          builder: (_) => AllRunsScreen(
-            runs: () async => runs,
-            missLiftOffs: (_) async => const [],
-            patientActions: patientActions,
-          ),
-        ),
-      );
+      .push(MaterialPageRoute<void>(builder: (_) => screen));
   await tester.pumpAndSettle();
 }
 
+/// Opens All runs with [runs] passed straight in.
+Future<void> _openAllRuns(
+  WidgetTester tester,
+  List<RunRecord> runs, {
+  bool patientActions = true,
+}) => _open(
+  tester,
+  AllRunsScreen(
+    runs: () async => runs,
+    missLiftOffs: (_) async => const [],
+    patientActions: patientActions,
+  ),
+);
+
+/// Opens the Run summary of [_run] as it shows straight after the run.
+Future<void> _openAfterRun(
+  WidgetTester tester, {
+  required VoidCallback onBack,
+  VoidCallback? onGoAgain,
+  VoidCallback? onBackToPlan,
+}) => _open(
+  tester,
+  RunSummaryScreen(
+    runs: () async => [_run()],
+    missLiftOffs: (_) async => const [],
+    runId: 'run',
+    onBack: onBack,
+    onGoAgain: onGoAgain,
+    onBackToPlan: onBackToPlan,
+  ),
+);
+
 final _rows = find.bySemanticsLabel(RegExp(r'Opens run summary\.$'));
+final _goAgain = find.text('Go again');
+final _backToPlan = find.text("Back to today's plan");
 
 void main() {
   testWidgets('All runs and Run summary show runs passed in directly', (
@@ -88,30 +111,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Balloon Touch results'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Balloon 2, ')), findsWidgets);
+    expect(_backToPlan, findsOneWidget);
 
     await tester.tap(find.byTooltip('Back to all runs'));
     await tester.pumpAndSettle();
     expect(find.text('All runs'), findsOneWidget);
   });
 
-  testWidgets('with Patient-only actions hidden, Go to Practice is gone', (
+  testWidgets('All runs offers Go to Practice only with Patient actions', (
     tester,
   ) async {
+    await _openAllRuns(tester, const []);
+    expect(find.text('Go to Practice'), findsOneWidget);
+
     await _openAllRuns(tester, const [], patientActions: false);
     expect(find.textContaining('No runs yet'), findsOneWidget);
     expect(find.text('Go to Practice'), findsNothing);
   });
 
   testWidgets(
-    "with Patient-only actions hidden, Back to today's plan and Go again are "
-    'gone',
+    "with Patient actions hidden, All runs' Run summary has no Back to "
+    "today's plan or Go again",
     (tester) async {
       await _openAllRuns(tester, [_run()], patientActions: false);
       await tester.tap(_rows);
       await tester.pumpAndSettle();
       expect(find.text('Balloon Touch results'), findsOneWidget);
-      expect(find.text("Back to today's plan"), findsNothing);
-      expect(find.text('Go again'), findsNothing);
+      expect(_backToPlan, findsNothing);
+      expect(_goAgain, findsNothing);
     },
   );
+
+  testWidgets('after a run, Go again and Back to today\'s plan call back', (
+    tester,
+  ) async {
+    final called = <String>[];
+    await _openAfterRun(
+      tester,
+      onBack: () => called.add('back'),
+      onGoAgain: () => called.add('go again'),
+      onBackToPlan: () => called.add('plan'),
+    );
+    await tester.tap(_goAgain);
+    await tester.tap(_backToPlan);
+    await tester.tap(find.byTooltip('Back to my progress'));
+    expect(called, ['go again', 'plan', 'back']);
+  });
+
+  testWidgets('after a run with Patient actions hidden, neither button shows', (
+    tester,
+  ) async {
+    var back = false;
+    await _openAfterRun(tester, onBack: () => back = true);
+    expect(find.text('Balloon Touch results'), findsOneWidget);
+    expect(_goAgain, findsNothing);
+    expect(_backToPlan, findsNothing);
+
+    await tester.tap(find.byTooltip('Back to my progress'));
+    expect(back, isTrue);
+  });
 }
