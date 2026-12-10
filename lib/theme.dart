@@ -58,6 +58,10 @@ abstract final class HandsColors {
   static const zebra = Color(0xFFF7FAFB); // odd table rows
   static const stoppedBar = Color(0xFFF0A3B0); // stopped runs in a bar
 
+  // OT web app
+  static const webCanvas = Color(0xFFF4F7F8); // page background
+  static const streakFlame = Color(0xFFFFD166); // flame on the streakFire badge
+
   // Run screen play area (radial: centre to edge)
   static const stageCentre = Color(0xFFFFFFFF);
   static const stageMid = Color(0xFFF3F8FA);
@@ -72,6 +76,13 @@ abstract final class HandsGradients {
     end: Alignment(1.0, 0.27),
     colors: [HandsColors.tealBright, HandsColors.tealMid, HandsColors.tealDeep],
     stops: [0.0, 0.45, 1.0],
+  );
+
+  /// Streak badge when today advanced the Streak.
+  static const fire = LinearGradient(
+    begin: Alignment(-1.0, -0.27),
+    end: Alignment(1.0, 0.27),
+    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
   );
 
   /// Two-stop version for buttons, selected chips, stat cards, bars.
@@ -100,6 +111,13 @@ abstract final class HandsGradients {
     begin: Alignment(-1.0, -0.27),
     end: Alignment(1.0, 0.27),
     colors: [Color(0xF50A8199), Color(0xF7003A4E)],
+  );
+
+  /// Streak badge on an "all done" day, with white text.
+  static const streakFire = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
   );
 
   /// Run-screen play area.
@@ -135,7 +153,9 @@ abstract final class HandsSizes {
   static const cardPad = 32.0;
   static const heroPadTop = 32.0;
   static const heroGap = 34.0; // top row to title block
-  static const chipH = 52.0;
+  static const headerItemGap = 12.0; // between Home header items
+  static const headerH = 60.0; // Home header chip, badge and button
+  static const chipPhoto = 44.0;
   static const pillPadH = 18.0;
   static const pillPadV = 8.0;
   static const planRowH = 54.0;
@@ -165,6 +185,15 @@ abstract final class HandsSizes {
   static const hubPadTop = 30.0;
   static const hubPadBottom = 34.0;
   static const panelPad = 28.0;
+  static const planCardH = 112.0; // a Plan shortcut card
+  static const planHeadH = 30.0; // "FROM TODAY'S PLAN" row
+  static const planStartW = 140.0;
+  static const planIcon = 36.0;
+  static const planStartH = 64.0; // Start on a Plan shortcut card
+  // Watch how and the setup, before the tab scrolls.
+  static const hubLowerMinH = 380.0;
+  static const planLevelButtonH = 88.0; // Level picker beside Plan shortcuts
+  static const planFreeStartH = 66.0; // free Start beside Plan shortcuts
   static const panelGap = 18.0;
   static const controlGap = 10.0;
   static const controlBorderW = 2.0;
@@ -277,6 +306,18 @@ abstract final class HandsSizes {
   static const chevron = 22.0;
   static const practiceButtonH = 60.0;
 
+  // OT web app (designed at 1440 wide, holds up at 1280)
+  static const webCardMaxW = 440.0; // Sign in card
+  static const webCardPad = 40.0;
+  static const webCardShadowBlur = 60.0;
+  static const webCardShadowDy = 20.0;
+  static const webLogoTop = 56.0;
+  static const webLogoH = 44.0;
+  static const webInputH = 48.0;
+  static const webButtonH = 52.0;
+  static const radiusInput = 10.0;
+  static const webMinTouch = 40.0;
+
   static const balloonW = 134.0;
   static const balloonH = 178.0; // includes string; hit area is the body only
 }
@@ -356,6 +397,7 @@ abstract final class HandsText {
     ls: 1.0,
   );
   static final chip = _n(18, FontWeight.w800, HandsColors.white);
+  static final chipName = _n(19, FontWeight.w800, HandsColors.white);
   static final button = _n(30, FontWeight.w900, HandsColors.white);
   static final buttonSmall = _n(20, FontWeight.w900, HandsColors.tealDeep);
   static final metric = _n(50, FontWeight.w900, HandsColors.tealLink);
@@ -421,6 +463,15 @@ abstract final class HandsText {
   static final runDate = _n(17, FontWeight.w800, HandsColors.ink);
   static final runTime = _n(14, FontWeight.w400, HandsColors.inkMuted);
   static final cellMuted = _n(16, FontWeight.w700, HandsColors.inkMuted);
+  // OT web app
+  static final webEyebrow = _n(13, FontWeight.w800, HandsColors.red, ls: 1.5);
+  static final webTitle = _n(32, FontWeight.w900, HandsColors.tealHeading);
+  static final webLabel = _n(15, FontWeight.w800, HandsColors.ink);
+  static final webInput = _n(16, FontWeight.w400, HandsColors.ink);
+  static final webButton = _n(18, FontWeight.w900, HandsColors.white);
+  static final webHint = _n(15, FontWeight.w400, HandsColors.inkMuted);
+  static final webError = _n(15, FontWeight.w700, HandsColors.redDeep);
+  static final webFooter = _n(15, FontWeight.w400, HandsColors.onTealMuted);
   static final statusPill = _n(
     13,
     FontWeight.w800,

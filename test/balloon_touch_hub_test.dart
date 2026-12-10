@@ -8,6 +8,7 @@ import 'package:hands/database.dart';
 import 'package:hands/balloon_touch/exercise_demo.dart';
 import 'package:hands/balloon_touch/exercise_screen.dart';
 import 'package:hands/balloon_touch/hub_screen.dart';
+import 'package:hands/models.dart';
 import 'package:hands/theme.dart';
 
 import 'tablet_sizes.dart';
@@ -19,10 +20,15 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 1));
 }
 
-Future<void> openHub(WidgetTester tester) async {
-  await pumpApp(tester);
+Future<HandsDatabase> openHub(
+  WidgetTester tester, {
+  Size size = const Size(1280, 800),
+  bool plan = false,
+}) async {
+  final db = await pumpApp(tester, null, size, plan);
   await tester.tap(find.text('Balloon Touch'));
   await settle(tester);
+  return db;
 }
 
 Finder level(int n) => find.bySemanticsLabel('Difficulty Level $n');
@@ -83,12 +89,219 @@ class SlowDatabase extends HandsDatabase {
   }
 }
 
+/// A database whose cached Plan arrives only when the test completes [gate].
+class SlowPlanDatabase extends HandsDatabase {
+  SlowPlanDatabase() : super(NativeDatabase.memory());
+
+  final gate = Completer<void>();
+
+  @override
+  Future<PatientState?> cachedPatientState() async {
+    await gate.future;
+    return super.cachedPatientState();
+  }
+}
+
 Future<void> start(WidgetTester tester) async {
   await tester.tap(find.text('Start'));
   await settle(tester);
 }
 
 void main() {
+  group('Plan shortcuts', () {
+    testWidgets("list today's undone Plan items above the free setup", (
+      tester,
+    ) async {
+      await openHub(tester, plan: true);
+
+      expect(find.text("FROM TODAY'S PLAN"), findsOneWidget);
+      expect(find.text('3 left today · set by your therapist'), findsOneWidget);
+      expect(find.text('NEXT · RUN 1 OF 3'), findsOneWidget);
+      expect(find.text('LATER · RUN 2 OF 3'), findsOneWidget);
+      expect(find.text('Level 2 · 20 balloons'), findsNWidgets(2));
+      expect(find.text('WATCH HOW'), findsOneWidget);
+      expect(find.text('OR PRACTISE FREELY'), findsOneWidget);
+      expect(find.byType(ExerciseDemo), findsOneWidget);
+    });
+
+    testWidgets('show at most two cards and never scroll at 1280x800', (
+      tester,
+    ) async {
+      await openHub(tester, plan: true);
+
+      expect(find.textContaining('RUN 3 OF 3'), findsNothing);
+      expect(find.text('Level 3 · 10 balloons'), findsNothing);
+      expect(find.text('Start'), findsNWidgets(3));
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scroll.position.maxScrollExtent, 0);
+    });
+
+    testWidgets('the Exercise Demo keeps its State when the Plan loads', (
+      tester,
+    ) async {
+      final db = SlowPlanDatabase();
+      addTearDown(db.close);
+      await pumpApp(tester, db, const Size(1280, 800), true);
+      await tester.tap(find.text('Balloon Touch'));
+      await settle(tester);
+      expect(find.text("FROM TODAY'S PLAN"), findsNothing);
+      final before = tester.state(find.byType(ExerciseDemo));
+      db.gate.complete();
+      await settle(tester);
+
+      expect(find.text("FROM TODAY'S PLAN"), findsOneWidget);
+      expect(tester.state(find.byType(ExerciseDemo)), same(before));
+    });
+
+    for (final c in ['all done', 'a Rest day']) {
+      testWidgets('$c keeps the old layout', (tester) async {
+        final db = await pumpApp(tester, null, const Size(1280, 800), true);
+        final state = evelynState();
+        final today = DateTime.now();
+        final rest = c == 'a Rest day';
+        await db.cachePatientState((
+          profile: state.profile,
+          paired: state.paired,
+          planHistory: [
+            (
+              effectiveFrom: DateTime(2026, 1, 1),
+              plan: Plan(
+                weekdays: rest
+                    ? {
+                        for (var d = 1; d <= 7; d++)
+                          if (d != today.weekday) d,
+                      }
+                    : {today.weekday},
+                items: [
+                  (
+                    exercise: 'Balloon Touch',
+                    difficultyLevel: 1,
+                    trials: 5,
+                    runs: 1,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          otNote: state.otNote,
+          nextAppointment: state.nextAppointment,
+          ot: state.ot,
+        ));
+        if (!rest) {
+          await db
+              .into(db.sessions)
+              .insert(
+                SessionRow(
+                  id: 's',
+                  patientId: 'P-001',
+                  startedAt: today,
+                  endedAt: today,
+                ),
+              );
+          await db
+              .into(db.exerciseRuns)
+              .insert(
+                ExerciseRunRow(
+                  id: 'r',
+                  sessionId: 's',
+                  exercise: 'Balloon Touch',
+                  difficultyLevel: 1,
+                  balloonCount: 5,
+                  areaWidth: 1,
+                  areaHeight: 1,
+                  startedAt: today,
+                  endedAt: today,
+                  outcome: RunOutcome.completed,
+                ),
+              );
+        }
+        await tester.tap(find.text('Balloon Touch'));
+        await settle(tester);
+
+        expect(find.text("FROM TODAY'S PLAN"), findsNothing);
+        expect(find.text('STEP 1 · WATCH HOW'), findsOneWidget);
+        expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
+      });
+    }
+
+    testWidgets("free Start uses the picker's Level and Balloons", (
+      tester,
+    ) async {
+      final db = await openHub(tester, plan: true);
+
+      await tester.tap(level(3));
+      await tester.tap(find.byTooltip('More balloons'));
+      await tester.pump();
+      await tester.tap(find.text('Start').last);
+      await settle(tester);
+      final runs = await db.select(db.exerciseRuns).get();
+
+      expect(runs.single.difficultyLevel, 3);
+      expect(runs.single.balloonCount, 2);
+    });
+
+    testWidgets("Start on a Plan item runs it at the item's settings", (
+      tester,
+    ) async {
+      final db = await openHub(tester, plan: true);
+
+      await tester.tap(find.text('Start').first);
+      await settle(tester);
+      final runs = await db.select(db.exerciseRuns).get();
+
+      expect(find.byType(BalloonTouchHub), findsNothing);
+      expect(runs.single.difficultyLevel, 2);
+      expect(runs.single.balloonCount, 20);
+    });
+
+    testWidgets('a completed run takes its item off the list', (tester) async {
+      final db = await pumpApp(tester, null, const Size(1280, 800), true);
+      await db
+          .into(db.sessions)
+          .insert(
+            SessionRow(
+              id: 's',
+              patientId: 'P-001',
+              startedAt: DateTime.now(),
+              endedAt: DateTime.now(),
+            ),
+          );
+      await db
+          .into(db.exerciseRuns)
+          .insert(
+            ExerciseRunRow(
+              id: 'r',
+              sessionId: 's',
+              exercise: 'Balloon Touch',
+              difficultyLevel: 3,
+              balloonCount: 10,
+              areaWidth: 1,
+              areaHeight: 1,
+              startedAt: DateTime.now(),
+              endedAt: DateTime.now(),
+              outcome: RunOutcome.completed,
+            ),
+          );
+      await tester.tap(find.text('Balloon Touch'));
+      await settle(tester);
+
+      expect(find.text('2 left today · set by your therapist'), findsOneWidget);
+      expect(find.text('Level 3 · 10 balloons'), findsNothing);
+    });
+
+    testWidgets('with nothing undone the old layout stays', (tester) async {
+      await openHub(tester);
+
+      expect(find.text("FROM TODAY'S PLAN"), findsNothing);
+      expect(find.text('STEP 1 · WATCH HOW'), findsOneWidget);
+      expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
+    });
+
+    testWidgets('fit every tablet size', (tester) async {
+      await expectFitsTablets(tester, () => openHub(tester, plan: true));
+    });
+  });
+
   testWidgets('Balloon Touch on Home opens the Practice tab', (tester) async {
     await openHub(tester);
 

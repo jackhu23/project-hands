@@ -203,7 +203,7 @@ void main() {
 
     expect(backend.pairedPatientId, 'P-001');
     expect(await db.launch(), 'P-001');
-    expect(find.text('Patient P-001'), findsOneWidget);
+    expect(find.bySemanticsLabel('My profile, Evelyn'), findsOneWidget);
   });
 
   testWidgets('going back from the confirmation returns to step 1', (
@@ -309,7 +309,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
 
       expect(await db.launch(), 'P-002');
-      expect(find.text('Patient P-002'), findsOneWidget);
+      expect(find.bySemanticsLabel('My profile, Sam'), findsOneWidget);
     },
   );
 
@@ -330,7 +330,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
 
     expect(backend.pairCalls, 1);
-    expect(find.text('Patient P-001'), findsOneWidget);
+    expect(find.bySemanticsLabel('My profile, Evelyn'), findsOneWidget);
   });
 
   testWidgets('Go back is disabled while Pair is in flight', (tester) async {
@@ -350,7 +350,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.text('Patient P-001'), findsOneWidget);
+    expect(find.bySemanticsLabel('My profile, Evelyn'), findsOneWidget);
     expect(backend.pairedPatientId, 'P-001');
   });
 

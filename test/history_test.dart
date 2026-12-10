@@ -335,20 +335,17 @@ void main() {
     );
   });
 
-  testWidgets('Clear all data on the Therapist screen empties the history', (
-    tester,
-  ) async {
+  testWidgets('a long press on the logo empties the history', (tester) async {
     await pumpApp(tester);
     await startRun(tester);
     await popBalloon(tester);
     await tapAndSettle(tester, find.text("Back to today's plan"));
 
-    await tapAndSettle(tester, find.text('Therapist'));
-    await tapAndSettle(tester, find.text('Clear all data'));
+    await tester.longPress(find.bySemanticsLabel('Carle Health'));
+    await settle(tester);
     await openHistory(tester);
 
     expect(rows, findsNothing);
-    expect(find.text('Clear all data'), findsNothing);
   });
 
   test('formats the duration and accuracy', () {

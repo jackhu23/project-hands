@@ -71,19 +71,28 @@ PatientState evelynState() => (
 );
 
 /// Pairs [db]'s tablet with the synthetic Patient, as Pairing will, and
-/// returns their Patient ID.
-Future<String> pairTablet(HandsDatabase db) async {
-  final state = evelynState();
-  await db.cachePatientState(state);
-  return state.profile.patientId;
+/// returns their Patient ID. With [plan] false the OT has set no Plan.
+Future<String> pairTablet(HandsDatabase db, {bool plan = true}) async {
+  final s = evelynState();
+  await db.cachePatientState((
+    profile: s.profile,
+    paired: s.paired,
+    planHistory: plan ? s.planHistory : [],
+    otNote: s.otNote,
+    nextAppointment: s.nextAppointment,
+    ot: s.ot,
+  ));
+  return s.profile.patientId;
 }
 
 /// Launches the app as `main` does, on [database] or a fresh in-memory one,
-/// on a landscape tablet of [size] logical pixels.
+/// on a landscape tablet of [size] logical pixels. The Patient has no Plan
+/// unless [plan] is true.
 Future<HandsDatabase> pumpApp(
   WidgetTester tester, [
   HandsDatabase? database,
   Size size = const Size(1280, 800),
+  bool plan = false,
 ]) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -91,7 +100,7 @@ Future<HandsDatabase> pumpApp(
   wakelockPlusPlatformInstance = wakelock..on = false;
   final db = database ?? HandsDatabase(NativeDatabase.memory());
   if (database == null) addTearDown(db.close);
-  await pairTablet(db);
+  await pairTablet(db, plan: plan);
   final backend = FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw')
     ..pairedPatientId = evelynState().profile.patientId;
   await tester.pumpWidget(await HandsApp.launch(db, backend));

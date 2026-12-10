@@ -95,7 +95,10 @@ There's one hosted Supabase project, used for both development and the demo ([AD
 
 The OT web app is hosted on Vercel, with a preview for every pull request ([ADR 0004](docs/adr/0004-flutter-web-for-the-ot-web-app.md)). Vercel can't build Flutter, so a GitHub Action builds the web output and deploys it prebuilt; Vercel's own Git builds are switched off (Ignored Build Step: "Don't build anything").
 
-- **Secrets:** `VERCEL_TOKEN`, `VERCEL_ORG_ID` (the Project HANDS team ID) and `VERCEL_PROJECT_ID` are GitHub secrets. The token belongs to the project lead's Vercel account; ask them if it needs rotating.
+- **Run it locally:** `fvm flutter run -d chrome -t lib/ot_web/main.dart`. Its code is in `lib/ot_web/` and shares the tablet's theme and widgets.
+- **Deploys:** [`.github/workflows/ot-web.yml`](.github/workflows/ot-web.yml) posts each pull request's preview link as its "View deployment" button and in the run summary, and deploys `main` to production.
+- **Demo sign-in:** until the Supabase backend is wired in, the app runs on the in-memory fake with synthetic data. Sign in as `dana.whitfield@example.com` with `demo-password`; a reload signs you out.
+- **Secrets:** `VERCEL_TOKEN`, `VERCEL_ORG_ID` (the Project HANDS team ID) and `VERCEL_PROJECT_ID` are meant to be secrets on the GitHub `production` and `preview` environments, with `production` restricted to `main`. That setup is a pending task for the repo owner: for now they are repository secrets and `production` has no branch rule. The token belongs to the project lead's Vercel account; ask them if it needs rotating.
 - **Preview links are public.** Vercel Authentication is off, because on the Hobby plan only the lead could open protected previews, so teammates and OTs couldn't review them. Anyone with a link reaches the sign-in page; the data stays behind Supabase sign-in and Row Level Security, and it's synthetic.
 
 ## Contributing

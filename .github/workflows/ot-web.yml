@@ -1,0 +1,56 @@
+name: OT web app
+
+# Builds the OT web app and deploys it to Vercel (ADR 0004): a preview for
+# every pull request, production on every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels its stale preview. Production shares one group
+# and never cancels, so merges to main deploy one at a time, in order.
+concurrency:
+  group: ot-web-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v5
+      # The Flutter version pinned in .fvmrc, as `fvm flutter` would use.
+      - uses: ./.github/actions/flutter
+      - run: flutter pub get
+      - run: flutter build web --release -t lib/ot_web/main.dart
+      # Pull-request builds from forks get no secrets, so they only build.
+      - id: deploy
+        if: github.event_name == 'push' || !github.event.pull_request.head.repo.fork
+        # The secrets reach this step only, not the build or its dependencies.
+        # Intended setup: the secrets live on the production and preview
+        # environments, and production accepts only main. Pending repo-owner
+        # task: today they're still repository secrets and production has no
+        # branch rule, so a same-repo branch could deploy to production.
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+        run: |
+          npx --yes vercel@68.9.0 pull --yes --environment="$VERCEL_ENV" --token="$VERCEL_TOKEN"
+          # Vercel can't build Flutter, so the build goes up as prebuilt output
+          # (Build Output API v3). Unknown paths serve index.html, so a deep
+          # link like /patients/P-001/runs survives a reload.
+          rm -rf .vercel/output
+          mkdir -p .vercel/output
+          cp -r build/web .vercel/output/static
+          echo '{"version":3,"routes":[{"handle":"filesystem"},{"src":"/.*","dest":"/index.html"}]}' > .vercel/output/config.json
+          prod=$([ "$VERCEL_ENV" = production ] && echo --prod || true)
+          url=$(npx --yes vercel@68.9.0 deploy --prebuilt $prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "OT web app ($VERCEL_ENV): $url" >> "$GITHUB_STEP_SUMMARY"
