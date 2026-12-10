@@ -120,7 +120,6 @@ class PatientProfiles extends Table {
   DateTimeColumn get startDate => dateTime()();
   BlobColumn get photo => blob().nullable()();
   DateTimeColumn get photoChangedAt => dateTime().nullable()();
-  BoolColumn get paired => boolean()();
 
   @override
   Set<Column> get primaryKey => {patientId};
@@ -284,7 +283,6 @@ class HandsDatabase extends _$HandsDatabase {
           startDate: p.startDate,
           photo: p.photo,
           photoChangedAt: p.photoChangedAt,
-          paired: state.paired,
         ),
       );
       for (final (i, v) in state.planHistory.indexed) {
@@ -343,8 +341,8 @@ class HandsDatabase extends _$HandsDatabase {
   });
 
   /// What the OT set for the paired Patient, as last cached, or null before
-  /// Pairing.
-  Future<PatientState?> cachedPatientState() async {
+  /// Pairing. In one transaction, so a refresh can't land mid-read.
+  Future<PatientState?> cachedPatientState() => transaction(() async {
     final p = await select(patientProfiles).getSingleOrNull();
     if (p == null) return null;
     final versions = await (select(
@@ -364,7 +362,8 @@ class HandsDatabase extends _$HandsDatabase {
         photo: p.photo,
         photoChangedAt: p.photoChangedAt,
       ),
-      paired: p.paired,
+      // The tablet only downloads a PatientState while paired.
+      paired: true,
       planHistory: [
         for (final v in versions)
           (
@@ -400,7 +399,7 @@ class HandsDatabase extends _$HandsDatabase {
         clinic: ot.clinic,
       ),
     );
-  }
+  });
 
   /// Ends each open run at its last recorded activity.
   Future<void> _stopOpenRuns() async {

@@ -36,6 +36,23 @@ void expectSameState(PatientState? actual, PatientState expected) {
   expect(actual.ot, expected.ot);
 }
 
+/// A second synthetic Patient, with nothing set but a cleared Plan.
+PatientState marcusState() => (
+  profile: PatientProfile(
+    patientId: 'P-002',
+    fullName: 'Marcus Bell',
+    birthday: DateTime(1961, 7, 30),
+    startDate: DateTime(2026, 11, 18),
+  ),
+  paired: true,
+  planHistory: [
+    (effectiveFrom: DateTime(2026, 12, 1), plan: Plan(weekdays: {}, items: [])),
+  ],
+  otNote: null,
+  nextAppointment: null,
+  ot: evelynState().ot,
+);
+
 void main() {
   test('what the OT sets is cached and read back', () async {
     final db = openTestDatabase();
@@ -48,28 +65,40 @@ void main() {
   test('a newer download replaces the cache, cleared parts included', () async {
     final db = openTestDatabase();
     await db.cachePatientState(evelynState());
-    final newer = (
-      profile: PatientProfile(
-        patientId: 'P-002',
-        fullName: 'Marcus Bell',
-        birthday: DateTime(1961, 7, 30),
-        startDate: DateTime(2026, 11, 18),
-      ),
-      paired: true,
-      planHistory: [
-        (
-          effectiveFrom: DateTime(2026, 12, 1),
-          plan: Plan(weekdays: {}, items: []),
-        ),
-      ],
-      otNote: null,
-      nextAppointment: null,
-      ot: evelynState().ot,
+
+    await db.cachePatientState(marcusState());
+
+    expectSameState(await db.cachedPatientState(), marcusState());
+  });
+
+  test('the cache is always of the paired Patient', () async {
+    final db = openTestDatabase();
+    final s = evelynState();
+
+    await db.cachePatientState((
+      profile: s.profile,
+      paired: false,
+      planHistory: s.planHistory,
+      otNote: s.otNote,
+      nextAppointment: s.nextAppointment,
+      ot: s.ot,
+    ));
+
+    expect((await db.cachedPatientState())!.paired, isTrue);
+  });
+
+  test('a read during a refresh sees one download, never a mix', () async {
+    final db = openTestDatabase();
+    await db.cachePatientState(evelynState());
+
+    final read = db.cachedPatientState();
+    await db.cachePatientState(marcusState());
+    final state = (await read)!;
+
+    expectSameState(
+      state,
+      state.profile.patientId == 'P-001' ? evelynState() : marcusState(),
     );
-
-    await db.cachePatientState(newer);
-
-    expectSameState(await db.cachedPatientState(), newer);
   });
 
   test('nothing is cached before Pairing', () async {

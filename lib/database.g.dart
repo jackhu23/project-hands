@@ -3070,18 +3070,6 @@ class $PatientProfilesTable extends PatientProfiles
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
-  static const VerificationMeta _pairedMeta = const VerificationMeta('paired');
-  @override
-  late final GeneratedColumn<bool> paired = GeneratedColumn<bool>(
-    'paired',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("paired" IN (0, 1))',
-    ),
-  );
   @override
   List<GeneratedColumn> get $columns => [
     patientId,
@@ -3090,7 +3078,6 @@ class $PatientProfilesTable extends PatientProfiles
     startDate,
     photo,
     photoChangedAt,
-    paired,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3151,14 +3138,6 @@ class $PatientProfilesTable extends PatientProfiles
         ),
       );
     }
-    if (data.containsKey('paired')) {
-      context.handle(
-        _pairedMeta,
-        paired.isAcceptableOrUnknown(data['paired']!, _pairedMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_pairedMeta);
-    }
     return context;
   }
 
@@ -3192,10 +3171,6 @@ class $PatientProfilesTable extends PatientProfiles
         DriftSqlType.dateTime,
         data['${effectivePrefix}photo_changed_at'],
       ),
-      paired: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}paired'],
-      )!,
     );
   }
 
@@ -3213,7 +3188,6 @@ class PatientProfileRow extends DataClass
   final DateTime startDate;
   final Uint8List? photo;
   final DateTime? photoChangedAt;
-  final bool paired;
   const PatientProfileRow({
     required this.patientId,
     required this.fullName,
@@ -3221,7 +3195,6 @@ class PatientProfileRow extends DataClass
     required this.startDate,
     this.photo,
     this.photoChangedAt,
-    required this.paired,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3236,7 +3209,6 @@ class PatientProfileRow extends DataClass
     if (!nullToAbsent || photoChangedAt != null) {
       map['photo_changed_at'] = Variable<DateTime>(photoChangedAt);
     }
-    map['paired'] = Variable<bool>(paired);
     return map;
   }
 
@@ -3252,7 +3224,6 @@ class PatientProfileRow extends DataClass
       photoChangedAt: photoChangedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(photoChangedAt),
-      paired: Value(paired),
     );
   }
 
@@ -3268,7 +3239,6 @@ class PatientProfileRow extends DataClass
       startDate: serializer.fromJson<DateTime>(json['startDate']),
       photo: serializer.fromJson<Uint8List?>(json['photo']),
       photoChangedAt: serializer.fromJson<DateTime?>(json['photoChangedAt']),
-      paired: serializer.fromJson<bool>(json['paired']),
     );
   }
   @override
@@ -3281,7 +3251,6 @@ class PatientProfileRow extends DataClass
       'startDate': serializer.toJson<DateTime>(startDate),
       'photo': serializer.toJson<Uint8List?>(photo),
       'photoChangedAt': serializer.toJson<DateTime?>(photoChangedAt),
-      'paired': serializer.toJson<bool>(paired),
     };
   }
 
@@ -3292,7 +3261,6 @@ class PatientProfileRow extends DataClass
     DateTime? startDate,
     Value<Uint8List?> photo = const Value.absent(),
     Value<DateTime?> photoChangedAt = const Value.absent(),
-    bool? paired,
   }) => PatientProfileRow(
     patientId: patientId ?? this.patientId,
     fullName: fullName ?? this.fullName,
@@ -3302,7 +3270,6 @@ class PatientProfileRow extends DataClass
     photoChangedAt: photoChangedAt.present
         ? photoChangedAt.value
         : this.photoChangedAt,
-    paired: paired ?? this.paired,
   );
   PatientProfileRow copyWithCompanion(PatientProfilesCompanion data) {
     return PatientProfileRow(
@@ -3314,7 +3281,6 @@ class PatientProfileRow extends DataClass
       photoChangedAt: data.photoChangedAt.present
           ? data.photoChangedAt.value
           : this.photoChangedAt,
-      paired: data.paired.present ? data.paired.value : this.paired,
     );
   }
 
@@ -3326,8 +3292,7 @@ class PatientProfileRow extends DataClass
           ..write('birthday: $birthday, ')
           ..write('startDate: $startDate, ')
           ..write('photo: $photo, ')
-          ..write('photoChangedAt: $photoChangedAt, ')
-          ..write('paired: $paired')
+          ..write('photoChangedAt: $photoChangedAt')
           ..write(')'))
         .toString();
   }
@@ -3340,7 +3305,6 @@ class PatientProfileRow extends DataClass
     startDate,
     $driftBlobEquality.hash(photo),
     photoChangedAt,
-    paired,
   );
   @override
   bool operator ==(Object other) =>
@@ -3351,8 +3315,7 @@ class PatientProfileRow extends DataClass
           other.birthday == this.birthday &&
           other.startDate == this.startDate &&
           $driftBlobEquality.equals(other.photo, this.photo) &&
-          other.photoChangedAt == this.photoChangedAt &&
-          other.paired == this.paired);
+          other.photoChangedAt == this.photoChangedAt);
 }
 
 class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
@@ -3362,7 +3325,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
   final Value<DateTime> startDate;
   final Value<Uint8List?> photo;
   final Value<DateTime?> photoChangedAt;
-  final Value<bool> paired;
   final Value<int> rowid;
   const PatientProfilesCompanion({
     this.patientId = const Value.absent(),
@@ -3371,7 +3333,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
     this.startDate = const Value.absent(),
     this.photo = const Value.absent(),
     this.photoChangedAt = const Value.absent(),
-    this.paired = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PatientProfilesCompanion.insert({
@@ -3381,13 +3342,11 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
     required DateTime startDate,
     this.photo = const Value.absent(),
     this.photoChangedAt = const Value.absent(),
-    required bool paired,
     this.rowid = const Value.absent(),
   }) : patientId = Value(patientId),
        fullName = Value(fullName),
        birthday = Value(birthday),
-       startDate = Value(startDate),
-       paired = Value(paired);
+       startDate = Value(startDate);
   static Insertable<PatientProfileRow> custom({
     Expression<String>? patientId,
     Expression<String>? fullName,
@@ -3395,7 +3354,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
     Expression<DateTime>? startDate,
     Expression<Uint8List>? photo,
     Expression<DateTime>? photoChangedAt,
-    Expression<bool>? paired,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3405,7 +3363,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
       if (startDate != null) 'start_date': startDate,
       if (photo != null) 'photo': photo,
       if (photoChangedAt != null) 'photo_changed_at': photoChangedAt,
-      if (paired != null) 'paired': paired,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3417,7 +3374,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
     Value<DateTime>? startDate,
     Value<Uint8List?>? photo,
     Value<DateTime?>? photoChangedAt,
-    Value<bool>? paired,
     Value<int>? rowid,
   }) {
     return PatientProfilesCompanion(
@@ -3427,7 +3383,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
       startDate: startDate ?? this.startDate,
       photo: photo ?? this.photo,
       photoChangedAt: photoChangedAt ?? this.photoChangedAt,
-      paired: paired ?? this.paired,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3453,9 +3408,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
     if (photoChangedAt.present) {
       map['photo_changed_at'] = Variable<DateTime>(photoChangedAt.value);
     }
-    if (paired.present) {
-      map['paired'] = Variable<bool>(paired.value);
-    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3471,7 +3423,6 @@ class PatientProfilesCompanion extends UpdateCompanion<PatientProfileRow> {
           ..write('startDate: $startDate, ')
           ..write('photo: $photo, ')
           ..write('photoChangedAt: $photoChangedAt, ')
-          ..write('paired: $paired, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8187,7 +8138,6 @@ typedef $$PatientProfilesTableCreateCompanionBuilder =
       required DateTime startDate,
       Value<Uint8List?> photo,
       Value<DateTime?> photoChangedAt,
-      required bool paired,
       Value<int> rowid,
     });
 typedef $$PatientProfilesTableUpdateCompanionBuilder =
@@ -8198,7 +8148,6 @@ typedef $$PatientProfilesTableUpdateCompanionBuilder =
       Value<DateTime> startDate,
       Value<Uint8List?> photo,
       Value<DateTime?> photoChangedAt,
-      Value<bool> paired,
       Value<int> rowid,
     });
 
@@ -8267,11 +8216,6 @@ class $$PatientProfilesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<bool> get paired => $composableBuilder(
-    column: $table.paired,
-    builder: (column) => ColumnFilters(column),
-  );
-
   $$PatientsTableFilterComposer get patientId {
     final $$PatientsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -8330,11 +8274,6 @@ class $$PatientProfilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<bool> get paired => $composableBuilder(
-    column: $table.paired,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   $$PatientsTableOrderingComposer get patientId {
     final $$PatientsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8384,9 +8323,6 @@ class $$PatientProfilesTableAnnotationComposer
     column: $table.photoChangedAt,
     builder: (column) => column,
   );
-
-  GeneratedColumn<bool> get paired =>
-      $composableBuilder(column: $table.paired, builder: (column) => column);
 
   $$PatientsTableAnnotationComposer get patientId {
     final $$PatientsTableAnnotationComposer composer = $composerBuilder(
@@ -8448,7 +8384,6 @@ class $$PatientProfilesTableTableManager
                 Value<DateTime> startDate = const Value.absent(),
                 Value<Uint8List?> photo = const Value.absent(),
                 Value<DateTime?> photoChangedAt = const Value.absent(),
-                Value<bool> paired = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PatientProfilesCompanion(
                 patientId: patientId,
@@ -8457,7 +8392,6 @@ class $$PatientProfilesTableTableManager
                 startDate: startDate,
                 photo: photo,
                 photoChangedAt: photoChangedAt,
-                paired: paired,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8468,7 +8402,6 @@ class $$PatientProfilesTableTableManager
                 required DateTime startDate,
                 Value<Uint8List?> photo = const Value.absent(),
                 Value<DateTime?> photoChangedAt = const Value.absent(),
-                required bool paired,
                 Value<int> rowid = const Value.absent(),
               }) => PatientProfilesCompanion.insert(
                 patientId: patientId,
@@ -8477,7 +8410,6 @@ class $$PatientProfilesTableTableManager
                 startDate: startDate,
                 photo: photo,
                 photoChangedAt: photoChangedAt,
-                paired: paired,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
