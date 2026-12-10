@@ -61,7 +61,7 @@ const isText = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
 const isDate = (v: unknown) =>
   typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
-  new Date(v).toISOString().startsWith(v);
+  !isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 
 const isInt = (v: unknown, min: number, max: number) =>
   Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
