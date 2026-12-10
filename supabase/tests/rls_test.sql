@@ -126,7 +126,7 @@ begin
   perform set_config('request.jwt.claims',
     '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated"}', true);
   set local role authenticated;
-  assert rls_test.counts() = rls_test.mine_only(), 'OT A sees ' || rls_test.counts();
+  assert rls_test.counts() = rls_test.mine_only(), 'OT A sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.patients where id = 'P-902'$q$) = 0,
     'OT A reads P-902';
   assert rls_test.affected($q$select 1 from public.patient_last_active where patient_id = 'P-902'$q$) = 0,
@@ -136,7 +136,7 @@ begin
   perform set_config('request.jwt.claims',
     '{"sub":"bbbbbbbb-0000-0000-0000-000000000001","role":"authenticated"}', true);
   set local role authenticated;
-  assert rls_test.counts() = rls_test.mine_only(), 'OT B sees ' || rls_test.counts();
+  assert rls_test.counts() = rls_test.mine_only(), 'OT B sees ' || rls_test.counts()::text;
   reset role;
 end;
 $$;
@@ -195,7 +195,7 @@ begin
   perform set_config('request.jwt.claims',
     '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated"}', true);
   set local role authenticated;
-  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 1 sees ' || rls_test.counts();
+  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 1 sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.ots where id = 'bbbbbbbb-0000-0000-0000-000000000011'$q$) = 0,
     'tablet 1 reads OT B';
   reset role;
@@ -203,7 +203,7 @@ begin
   perform set_config('request.jwt.claims',
     '{"sub":"bbbbbbbb-0000-0000-0000-000000000002","role":"authenticated"}', true);
   set local role authenticated;
-  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 2 sees ' || rls_test.counts();
+  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 2 sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.patients where id = 'P-901'$q$) = 0,
     'tablet 2 reads P-901';
   reset role;
