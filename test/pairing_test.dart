@@ -31,7 +31,7 @@ class _GatedBackend extends FakeCloudBackend {
   _GatedBackend({this.failUploadNumber})
     : super(ot: dana, otPassword: 'demo-password');
 
-  Completer<void>? lookUpGate, pairGate;
+  Completer<void>? lookUpGate, pairGate, uploadGate;
   int pairCalls = 0, uploadCalls = 0;
   final int? failUploadNumber;
 
@@ -49,7 +49,8 @@ class _GatedBackend extends FakeCloudBackend {
   }
 
   @override
-  Future<void> uploadRun(RecordedRun run) {
+  Future<void> uploadRun(RecordedRun run) async {
+    await uploadGate?.future;
     if (++uploadCalls == failUploadNumber) {
       throw const CloudException(CloudFailure.denied);
     }
@@ -332,6 +333,27 @@ void main() {
     expect(find.text('Patient P-001'), findsOneWidget);
   });
 
+  testWidgets('Go back is disabled while Pair is in flight', (tester) async {
+    final backend = _GatedBackend();
+    unpairedFake(backend);
+    await pumpLaunch(tester, backend);
+    await enter(tester, '1', '482913');
+    await tapText(tester, 'Continue');
+
+    backend.pairGate = Completer();
+    await tester.tap(find.text('Pair'));
+    await tester.pump();
+    await tester.tap(find.textContaining('Go back'));
+    await tester.pump();
+    expect(find.text("Enter the Patient's details"), findsNothing);
+    backend.pairGate!.complete();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('Patient P-001'), findsOneWidget);
+    expect(backend.pairedPatientId, 'P-001');
+  });
+
   testWidgets('a failure while pairing goes back to step 1 with the message', (
     tester,
   ) async {
@@ -457,6 +479,25 @@ void main() {
       expect(find.text("Couldn't send 1 run. Try again."), findsOneWidget);
       expect(backend.uploads.map((r) => r.run.id), ['r1']);
       expect(await db.runs(), hasLength(2));
+    });
+
+    testWidgets('cannot be dismissed while uploading', (tester) async {
+      final gated = _GatedBackend()..uploadGate = Completer();
+      final (db, backend) = await setUp(tester, fake: gated);
+
+      await key(tester, '482913');
+      await tapText(tester, 'Un-pair');
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Un-pair this tablet?'), findsOneWidget);
+
+      gated.uploadGate!.complete();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(backend.pairedPatientId, isNull);
+      expect(find.byType(PairingScreen), findsOneWidget);
+      expect(await db.launch(), isNull);
     });
 
     testWidgets('a session ended meanwhile lands on Pairing and keeps runs', (

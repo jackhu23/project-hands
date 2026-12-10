@@ -22,6 +22,8 @@ Future<void> showUnpairDialog(
   final outcome = await showDialog<_Outcome>(
     context: context,
     barrierColor: const Color(0x8C0B2D3C),
+    // Mid-upload the dialog must stay: see PopScope below.
+    barrierDismissible: false,
     builder: (_) =>
         _UnpairDialog(database: database, backend: backend, patient: patient),
   );
@@ -139,110 +141,121 @@ class _UnpairDialogState extends State<_UnpairDialog> {
     final pronounFree =
         'This tablet will forget ${p.fullName} (${p.patientId}) '
         'and go back to the setup screen. Their runs stay saved at the clinic.';
-    return Dialog(
-      backgroundColor: HandsColors.white,
-      insetPadding: const EdgeInsets.all(HandsSizes.gap),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(HandsSizes.radiusStage),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(40),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: 40,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('FOR YOUR OT', style: HandsText.eyebrow),
-                    const SizedBox(height: HandsSizes.gapXS),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Un-pair this tablet?',
-                        style: HandsText.sectionTitle.copyWith(fontSize: 32),
-                      ),
-                    ),
-                    const SizedBox(height: HandsSizes.gapS),
-                    Text(pronounFree, style: HandsText.body),
-                    if (_pendingRuns > 0) ...[
-                      const SizedBox(height: HandsSizes.gapS),
-                      _note(
-                        "${runsCount(_pendingRuns)} ${_pendingRuns == 1 ? "hasn't" : "haven't"} "
-                        'been sent yet. They upload first.',
-                        HandsColors.panel,
-                        HandsColors.ink,
-                      ),
-                    ],
-                    const SizedBox(height: HandsSizes.gapS),
-                    Text('Setup PIN', style: HandsText.demoCaption),
-                    const SizedBox(height: HandsSizes.gapXS),
-                    PinBoxes(
-                      digits: _pin.length,
-                      error: _pinWrong,
-                      boxSize: const Size(52, 66),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: HandsSizes.gapS),
-                      _note(_error!, HandsColors.pinkPill, HandsColors.redDeep),
-                    ],
-                    const SizedBox(height: HandsSizes.gapS),
-                    Row(
-                      spacing: 12,
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _busy
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              fixedSize: const Size.fromHeight(64),
-                              side: const BorderSide(
-                                color: HandsColors.borderStrong,
-                                width: HandsSizes.controlBorderW,
-                              ),
-                            ),
-                            child: Text('Cancel', style: HandsText.buttonSmall),
-                          ),
+    return PopScope(
+      canPop: !_busy,
+      child: Dialog(
+        backgroundColor: HandsColors.white,
+        insetPadding: const EdgeInsets.all(HandsSizes.gap),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(HandsSizes.radiusStage),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(40),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 40,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('FOR YOUR OT', style: HandsText.eyebrow),
+                      const SizedBox(height: HandsSizes.gapXS),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Un-pair this tablet?',
+                          style: HandsText.sectionTitle.copyWith(fontSize: 32),
                         ),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _pin.length == 6 && !_busy
-                                ? _unpair
-                                : null,
-                            style: FilledButton.styleFrom(
-                              fixedSize: const Size.fromHeight(64),
-                              backgroundColor: HandsColors.redDeep,
-                              disabledBackgroundColor: HandsColors.redDeep
-                                  .withValues(alpha: 0.5),
-                            ),
-                            child: Text(
-                              _busy ? 'Un-pairing…' : 'Un-pair',
-                              style: HandsText.chip.copyWith(
-                                color: HandsColors.white,
-                              ),
-                            ),
-                          ),
+                      ),
+                      const SizedBox(height: HandsSizes.gapS),
+                      Text(pronounFree, style: HandsText.body),
+                      if (_pendingRuns > 0) ...[
+                        const SizedBox(height: HandsSizes.gapS),
+                        _note(
+                          "${runsCount(_pendingRuns)} ${_pendingRuns == 1 ? "hasn't" : "haven't"} "
+                          'been sent yet. They upload first.',
+                          HandsColors.panel,
+                          HandsColors.ink,
                         ),
                       ],
-                    ),
-                  ],
+                      const SizedBox(height: HandsSizes.gapS),
+                      Text('Setup PIN', style: HandsText.demoCaption),
+                      const SizedBox(height: HandsSizes.gapXS),
+                      PinBoxes(
+                        digits: _pin.length,
+                        error: _pinWrong,
+                        boxSize: const Size(52, 66),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: HandsSizes.gapS),
+                        _note(
+                          _error!,
+                          HandsColors.pinkPill,
+                          HandsColors.redDeep,
+                        ),
+                      ],
+                      const SizedBox(height: HandsSizes.gapS),
+                      Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                fixedSize: const Size.fromHeight(64),
+                                side: const BorderSide(
+                                  color: HandsColors.borderStrong,
+                                  width: HandsSizes.controlBorderW,
+                                ),
+                              ),
+                              child: Text(
+                                'Cancel',
+                                style: HandsText.buttonSmall,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _pin.length == 6 && !_busy
+                                  ? _unpair
+                                  : null,
+                              style: FilledButton.styleFrom(
+                                fixedSize: const Size.fromHeight(64),
+                                backgroundColor: HandsColors.redDeep,
+                                disabledBackgroundColor: HandsColors.redDeep
+                                    .withValues(alpha: 0.5),
+                              ),
+                              child: Text(
+                                _busy ? 'Un-pairing…' : 'Un-pair',
+                                style: HandsText.chip.copyWith(
+                                  color: HandsColors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              NumberPad(
-                keySize: const Size(88, 68),
-                gap: 10,
-                onDigit: (d) => _key((pin) => pin.length < 6 ? pin + d : pin),
-                onClear: () => _key((_) => ''),
-                onBackspace: () => _key(
-                  (pin) => pin.isEmpty ? pin : pin.substring(0, pin.length - 1),
+                NumberPad(
+                  keySize: const Size(88, 68),
+                  gap: 10,
+                  onDigit: (d) => _key((pin) => pin.length < 6 ? pin + d : pin),
+                  onClear: () => _key((_) => ''),
+                  onBackspace: () => _key(
+                    (pin) =>
+                        pin.isEmpty ? pin : pin.substring(0, pin.length - 1),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

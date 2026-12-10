@@ -156,15 +156,18 @@ class _PairingScreenState extends State<PairingScreen> {
     if (_pairing) return;
     setState(() => _pairing = true);
     final navigator = Navigator.of(context);
+    final patientId = _patientId;
     try {
-      await widget.backend.pair(_patientId, _pin);
-      final state = await widget.backend.patientState(_patientId);
+      await widget.backend.pair(patientId, _pin);
+      final state = await widget.backend.patientState(patientId);
       // Nothing of a previous Patient stays (none is pending: _lookUp checked).
-      final held = await _heldPatient();
-      if (held != null && held.patientId != _patientId) {
-        await widget.database.clearAll();
-      }
-      await widget.database.cachePatientState(state);
+      await widget.database.transaction(() async {
+        final held = await _heldPatient();
+        if (held != null && held.patientId != patientId) {
+          await widget.database.clearAll();
+        }
+        await widget.database.cachePatientState(state);
+      });
     } on CloudException catch (e) {
       if (!mounted) return;
       _pairing = false;
@@ -174,7 +177,7 @@ class _PairingScreenState extends State<PairingScreen> {
     await navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) =>
-            HomeScreen(database: widget.database, patientId: _patientId),
+            HomeScreen(database: widget.database, patientId: patientId),
       ),
       (_) => false,
     );
@@ -537,11 +540,13 @@ class _PairingScreenState extends State<PairingScreen> {
           ),
           const SizedBox(height: HandsSizes.gapS),
           OutlinedButton(
-            onPressed: () => setState(() {
-              _step = _Step.enter;
-              _pin = '';
-              _field = _Field.pin;
-            }),
+            onPressed: _pairing
+                ? null
+                : () => setState(() {
+                    _step = _Step.enter;
+                    _pin = '';
+                    _field = _Field.pin;
+                  }),
             style: OutlinedButton.styleFrom(
               fixedSize: const Size.fromHeight(HandsSizes.buttonSecondaryH),
               minimumSize: const Size(double.infinity, 0),
