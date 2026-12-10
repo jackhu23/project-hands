@@ -118,12 +118,16 @@ void main() {
     expect(find.text('All runs'), findsOneWidget);
   });
 
-  testWidgets('All runs offers Go to Practice only with Patient actions', (
+  testWidgets('All runs offers Go to Practice with Patient actions', (
     tester,
   ) async {
     await _openAllRuns(tester, const []);
     expect(find.text('Go to Practice'), findsOneWidget);
+  });
 
+  testWidgets('All runs hides Go to Practice without Patient actions', (
+    tester,
+  ) async {
     await _openAllRuns(tester, const [], patientActions: false);
     expect(find.textContaining('No runs yet'), findsOneWidget);
     expect(find.text('Go to Practice'), findsNothing);
