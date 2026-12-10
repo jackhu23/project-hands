@@ -19,6 +19,9 @@ const _newIcon =
     '<svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="42" cy="42" r="34"/><path d="M42 26 V58 M26 42 H58"/></svg>';
 const _stethoscopeIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/></svg>';
+// The flame filled with the fire colour; the stroke takes the icon colour.
+const _fireIcon =
+    '<svg viewBox="0 0 24 24" fill="#FFD166" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
 const _flameIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
 
@@ -71,6 +74,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _clearAll(BuildContext context) async {
     await database.clearAll();
     if (!context.mounted) return;
+    final header = _loadHeader();
+    setState(() {
+      _header = header;
+    });
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('All data cleared')));
   }
@@ -225,19 +232,20 @@ class _Hero extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: HandsSizes.gapS,
-                        children: [
-                          if (header case final h? when h.streak.days > 0)
-                            _StreakBadge(h.streak),
-                          if (header case final h?)
-                            _PatientChip(h.profile, onTap: onProfile),
-                          _TherapistButton(onTherapist),
-                        ],
-                      ),
+                    // Only the text gives way (ellipsis), so the targets keep their
+                    // size.
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: HandsSizes.headerItemGap,
+                      children: [
+                        if (header case final h? when h.streak.days > 0)
+                          Flexible(child: _StreakBadge(h.streak)),
+                        if (header case final h?)
+                          Flexible(
+                            child: _PatientChip(h.profile, onTap: onProfile),
+                          ),
+                        Flexible(child: _TherapistButton(onTherapist)),
+                      ],
                     ),
                   ),
                 ),
@@ -312,17 +320,35 @@ class _StreakBadge extends StatelessWidget {
           gradient: fire ? HandsGradients.fire : null,
           border: fire ? null : Border.all(color: HandsColors.onTealLine),
           borderRadius: BorderRadius.circular(HandsSizes.radiusPill),
+          boxShadow: fire
+              ? const [
+                  BoxShadow(
+                    color: Color(0x73E8590C),
+                    blurRadius: 18,
+                    offset: Offset(0, 6),
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: HandsSizes.gapXS,
           children: [
             lineIcon(
-              _flameIcon,
-              fire ? HandsColors.fireFlame : HandsColors.redOnTeal,
+              fire ? _fireIcon : _flameIcon,
+              fire ? HandsColors.white : HandsColors.redOnTeal,
               HandsSizes.chipIcon,
             ),
-            Text('$n-day streak', style: HandsText.chip),
+            Flexible(
+              child: Text(
+                '$n-day streak',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: fire
+                    ? HandsText.chipName.copyWith(fontWeight: FontWeight.w900)
+                    : HandsText.chip,
+              ),
+            ),
           ],
         ),
       ),
@@ -340,8 +366,10 @@ class _PatientChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final names = profile.fullName.trim().split(RegExp(r'\s+'));
     final first = names.first;
-    final initials = (first[0] + (names.length > 1 ? names.last[0] : ''))
-        .toUpperCase();
+    // A blank name has neither a first name nor initials.
+    final initials = first.isEmpty
+        ? ''
+        : (first[0] + (names.length > 1 ? names.last[0] : '')).toUpperCase();
     const photo = HandsSizes.chipPhoto;
     final fallback = Container(
       width: photo,
@@ -351,7 +379,7 @@ class _PatientChip extends StatelessWidget {
       child: Text(initials, style: HandsText.buttonSmall),
     );
     return Semantics(
-      label: 'My profile, $first',
+      label: first.isEmpty ? 'My profile' : 'My profile, $first',
       button: true,
       excludeSemantics: true,
       child: Material(
@@ -389,7 +417,14 @@ class _PatientChip extends StatelessWidget {
                           ),
                   ),
                 ),
-                Text(first, style: HandsText.chip),
+                Flexible(
+                  child: Text(
+                    first,
+                    style: HandsText.chipName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),
@@ -416,7 +451,12 @@ class _TherapistButton extends StatelessWidget {
       ),
     ),
     icon: lineIcon(_stethoscopeIcon, HandsColors.tealDeep, HandsSizes.chipIcon),
-    label: Text('My therapist', style: HandsText.buttonSmall),
+    label: Text(
+      'My therapist',
+      style: HandsText.buttonSmall,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
   );
 }
 

@@ -21,7 +21,6 @@ abstract final class HandsColors {
   static const redDeep = Color(0xFFA50D26); // text on pink pills
   static const redDarkest = Color(0xFF7A0A1C); // body text on pink note card
   static const redLight = Color(0xFFF0566F); // chart column highlight
-  static const fireFlame = Color(0xFFFFD166); // Streak badge, fire variant
   static const redOnTeal = Color(0xFFFFC9D2); // eyebrow labels on the gradient
 
   // The balloon, in balloon-pop-spec.md's pink
@@ -68,18 +67,18 @@ abstract final class HandsColors {
 /// Gradients.
 abstract final class HandsGradients {
   /// Header, hero and full-screen gradient (CSS: linear-gradient(105deg, …)).
-  /// Streak badge when today advanced the Streak.
-  static const fire = LinearGradient(
-    begin: Alignment(-1.0, -0.27),
-    end: Alignment(1.0, 0.27),
-    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
-  );
-
   static const brand = LinearGradient(
     begin: Alignment(-1.0, -0.27),
     end: Alignment(1.0, 0.27),
     colors: [HandsColors.tealBright, HandsColors.tealMid, HandsColors.tealDeep],
     stops: [0.0, 0.45, 1.0],
+  );
+
+  /// Streak badge when today advanced the Streak.
+  static const fire = LinearGradient(
+    begin: Alignment(-1.0, -0.27),
+    end: Alignment(1.0, 0.27),
+    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
   );
 
   /// Two-stop version for buttons, selected chips, stat cards, bars.
@@ -143,6 +142,7 @@ abstract final class HandsSizes {
   static const cardPad = 32.0;
   static const heroPadTop = 32.0;
   static const heroGap = 34.0; // top row to title block
+  static const headerItemGap = 12.0; // between Home header items
   static const headerH = 60.0; // Home header chip, badge and button
   static const chipPhoto = 44.0;
   static const pillPadH = 18.0;
@@ -365,6 +365,7 @@ abstract final class HandsText {
     ls: 1.0,
   );
   static final chip = _n(18, FontWeight.w800, HandsColors.white);
+  static final chipName = _n(19, FontWeight.w800, HandsColors.white);
   static final button = _n(30, FontWeight.w900, HandsColors.white);
   static final buttonSmall = _n(20, FontWeight.w900, HandsColors.tealDeep);
   static final metric = _n(50, FontWeight.w900, HandsColors.tealLink);

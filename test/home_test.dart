@@ -1,9 +1,13 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
+import 'package:hands/models.dart';
 
 import 'tablet_sizes.dart';
 import 'test_app.dart';
@@ -193,6 +197,44 @@ void main() {
         find.bySemanticsLabel('Streak: 2 days, up one today'),
         findsOneWidget,
       );
+      final badge = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.text('2-day streak'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final look = badge.decoration! as BoxDecoration;
+      expect(look.gradient, isNotNull);
+      expect(look.boxShadow, isNotEmpty);
+    });
+
+    testWidgets('keeps 56 px targets at 1024 px wide with the badge', (
+      tester,
+    ) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await finishDay(db, 1);
+      await pumpApp(tester, db, const Size(1024, 768));
+      await settle(tester);
+
+      for (final (text, type) in [
+        ('My therapist', FilledButton),
+        ('Evelyn', InkWell),
+      ]) {
+        final target = find.ancestor(
+          of: find.text(text),
+          matching: find.byType(type),
+        );
+        expect(tester.getSize(target.first).height, greaterThanOrEqualTo(56));
+      }
+      expect(
+        tester.getSize(find.text('1-day streak')).height,
+        lessThanOrEqualTo(60),
+      );
+      expect(tester.getTopLeft(find.text('Evelyn')).dx, greaterThan(0));
     });
 
     testWidgets('fits every tablet size, in both variants', (tester) async {
@@ -219,6 +261,56 @@ void main() {
 
     expect(await db.cachedPatientState(), isNull);
     expect(find.text('All data cleared'), findsOneWidget);
+  });
+
+  Future<HandsDatabase> pairAs(
+    WidgetTester tester, {
+    required String fullName,
+    Uint8List? photo,
+  }) async {
+    final s = evelynState();
+    final db = HandsDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await pumpApp(tester, db);
+    await db.cachePatientState((
+      profile: PatientProfile(
+        patientId: s.profile.patientId,
+        fullName: fullName,
+        birthday: s.profile.birthday,
+        startDate: s.profile.startDate,
+        photo: photo,
+      ),
+      paired: true,
+      planHistory: s.planHistory,
+      otNote: s.otNote,
+      nextAppointment: s.nextAppointment,
+      ot: s.ot,
+    ));
+    // pumpApp pairs the synthetic Evelyn, so launch again on this profile.
+    await tester.pumpWidget(
+      HandsApp(key: UniqueKey(), database: db, patientId: s.profile.patientId),
+    );
+    await settle(tester);
+    return db;
+  }
+
+  testWidgets('without a photo the chip shows the Patient\'s initials', (
+    tester,
+  ) async {
+    await pairAs(tester, fullName: 'Evelyn Hart');
+
+    expect(find.text('EH'), findsOneWidget);
+    expect(find.text('Evelyn'), findsOneWidget);
+  });
+
+  testWidgets('a blank name leaves the chip without a name or initials', (
+    tester,
+  ) async {
+    await pairAs(tester, fullName: '  ');
+
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel('My profile'), findsOneWidget);
+    expect(find.text('My therapist'), findsOneWidget);
   });
 
   testWidgets('the header targets are at least 56 px tall', (tester) async {
