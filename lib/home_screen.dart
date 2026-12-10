@@ -1,11 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
 import 'balloon_touch/hub_screen.dart';
 import 'database.dart';
+import 'models.dart';
+import 'plan_rules.dart';
 import 'theme.dart';
-import 'therapist_screen.dart';
 import 'widgets/line_icon.dart';
 
 // Red line icons from the Home mockup (docs/design/reference_mockups).
@@ -15,13 +17,19 @@ const _tracingIcon =
     '<svg viewBox="0 0 96 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 70 C28 10, 46 80, 64 36 S88 16, 90 12" stroke-dasharray="1 9"/><path d="M60 44 L72 30 L80 38 L68 52 Z"/><path d="M60 44 L56 58 L68 52"/></svg>';
 const _newIcon =
     '<svg viewBox="0 0 84 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="42" cy="42" r="34"/><path d="M42 26 V58 M26 42 H58"/></svg>';
-const _personIcon =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
-const _lockIcon =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const _stethoscopeIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v2a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="11" r="2"/></svg>';
+// The flame filled with the fire colour; the stroke takes the icon colour.
+const _fireIcon =
+    '<svg viewBox="0 0 24 24" fill="#FFD166" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
+const _flameIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
+
+/// What the Home header shows, as last cached: the Patient and their Streak.
+typedef _HeaderData = ({PatientProfile profile, Streak streak});
 
 /// Home, "Today's plan": the hero with the Plan, and a card per Exercise.
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.database,
@@ -31,9 +39,48 @@ class HomeScreen extends StatelessWidget {
   final HandsDatabase database;
   final String patientId;
 
-  void _open(BuildContext context, Widget Function() page) =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => page()));
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late Future<_HeaderData?> _header = _loadHeader();
+
+  HandsDatabase get database => widget.database;
+  String get patientId => widget.patientId;
+
+  Future<_HeaderData?> _loadHeader() async {
+    final state = await database.cachedPatientState();
+    if (state == null) return null;
+    final runs = await database.select(database.exerciseRuns).get();
+    return (
+      profile: state.profile,
+      streak: streak(state.planHistory, runs, DateTime.now()),
+    );
+  }
+
+  /// Opens [page], and refreshes the header when the Patient comes back: a
+  /// finished run may have advanced the Streak.
+  Future<void> _open(BuildContext context, Widget Function() page) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page()));
+    if (!mounted) return;
+    final header = _loadHeader();
+    setState(() {
+      _header = header;
+    });
+  }
+
+  Future<void> _clearAll(BuildContext context) async {
+    await database.clearAll();
+    if (!context.mounted) return;
+    final header = _loadHeader();
+    setState(() {
+      _header = header;
+    });
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('All data cleared')));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,11 +126,23 @@ class HomeScreen extends StatelessWidget {
                 left: 0,
                 right: 0,
                 top: 0,
-                child: _Hero(
-                  height: heroH,
-                  patientId: patientId,
-                  onTherapist: () =>
-                      _open(context, () => TherapistScreen(database: database)),
+                child: FutureBuilder(
+                  future: _header,
+                  builder: (context, snapshot) => _Hero(
+                    height: heroH,
+                    header: snapshot.data,
+                    onProfile: () => _open(
+                      context,
+                      () => const _PlaceholderPage('Patient profile'),
+                    ),
+                    onTherapist: () => _open(
+                      context,
+                      () => const _PlaceholderPage('My therapist'),
+                    ),
+                    // Compiled out of release builds, so a Patient can't wipe
+                    // their history.
+                    onClearAll: kDebugMode ? () => _clearAll(context) : null,
+                  ),
                 ),
               ),
               Positioned(
@@ -131,13 +190,16 @@ class HomeScreen extends StatelessWidget {
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.height,
-    required this.patientId,
+    required this.header,
+    required this.onProfile,
     required this.onTherapist,
+    required this.onClearAll,
   });
 
   final double height;
-  final String patientId;
-  final VoidCallback onTherapist;
+  final _HeaderData? header;
+  final VoidCallback onProfile, onTherapist;
+  final VoidCallback? onClearAll;
 
   @override
   Widget build(BuildContext context) {
@@ -158,70 +220,34 @@ class _Hero extends StatelessWidget {
           children: [
             Row(
               children: [
-                Image.asset(
-                  'assets/logos/carle-health-white.png',
-                  height: HandsSizes.logoH,
-                  semanticLabel: 'Carle Health',
+                GestureDetector(
+                  onLongPress: onClearAll,
+                  child: Image.asset(
+                    'assets/logos/carle-health-white.png',
+                    height: HandsSizes.logoH,
+                    semanticLabel: 'Carle Health',
+                  ),
                 ),
                 const SizedBox(width: HandsSizes.gap),
-                // The whole ID stays readable: it scales down, never cut off.
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: Container(
-                      height: HandsSizes.chipH,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HandsSizes.pillPadH,
-                      ),
-                      decoration: BoxDecoration(
-                        color: HandsColors.onTealFill,
-                        border: Border.all(color: HandsColors.onTealLine),
-                        borderRadius: BorderRadius.circular(
-                          HandsSizes.radiusPill,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: HandsSizes.gapXS,
-                        children: [
-                          lineIcon(
-                            _personIcon,
-                            HandsColors.white,
-                            HandsSizes.chipIcon,
-                          ),
+                    // Only the text gives way (ellipsis), so the targets keep their
+                    // size.
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: HandsSizes.headerItemGap,
+                      children: [
+                        if (header case final h? when h.streak.days > 0)
+                          Flexible(child: _StreakBadge(h.streak)),
+                        if (header case final h?)
                           Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Patient $patientId',
-                                style: HandsText.chip,
-                              ),
-                            ),
+                            child: _PatientChip(h.profile, onTap: onProfile),
                           ),
-                        ],
-                      ),
+                        Flexible(child: _TherapistButton(onTherapist)),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: HandsSizes.gapS),
-                FilledButton.icon(
-                  onPressed: onTherapist,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: HandsColors.panel,
-                    foregroundColor: HandsColors.tealDeep,
-                    minimumSize: const Size(0, HandsSizes.minTouch),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                        HandsSizes.radiusCard,
-                      ),
-                    ),
-                  ),
-                  icon: lineIcon(
-                    _lockIcon,
-                    HandsColors.tealDeep,
-                    HandsSizes.chipIcon,
-                  ),
-                  label: Text('Therapist', style: HandsText.buttonSmall),
                 ),
               ],
             ),
@@ -270,6 +296,180 @@ class _Hero extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StreakBadge extends StatelessWidget {
+  const _StreakBadge(this.streak);
+
+  final Streak streak;
+
+  @override
+  Widget build(BuildContext context) {
+    final fire = streak.advancedToday;
+    final n = streak.days;
+    return Semantics(
+      label:
+          'Streak: $n ${n == 1 ? 'day' : 'days'}'
+          '${fire ? ', up one today' : ''}',
+      excludeSemantics: true,
+      child: Container(
+        height: HandsSizes.headerH,
+        padding: const EdgeInsets.symmetric(horizontal: HandsSizes.pillPadH),
+        decoration: BoxDecoration(
+          color: fire ? null : HandsColors.onTealFill,
+          gradient: fire ? HandsGradients.fire : null,
+          border: fire ? null : Border.all(color: HandsColors.onTealLine),
+          borderRadius: BorderRadius.circular(HandsSizes.radiusPill),
+          boxShadow: fire
+              ? const [
+                  BoxShadow(
+                    color: Color(0x73E8590C),
+                    blurRadius: 18,
+                    offset: Offset(0, 6),
+                  ),
+                ]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: HandsSizes.gapXS,
+          children: [
+            lineIcon(
+              fire ? _fireIcon : _flameIcon,
+              fire ? HandsColors.white : HandsColors.redOnTeal,
+              HandsSizes.chipIcon,
+            ),
+            Flexible(
+              child: Text(
+                '$n-day streak',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: fire
+                    ? HandsText.chipName.copyWith(fontWeight: FontWeight.w900)
+                    : HandsText.chip,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PatientChip extends StatelessWidget {
+  const _PatientChip(this.profile, {required this.onTap});
+
+  final PatientProfile profile;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = profile.fullName.trim().split(RegExp(r'\s+'));
+    final first = names.first;
+    // A blank name has neither a first name nor initials.
+    final initials = first.isEmpty
+        ? ''
+        : (first[0] + (names.length > 1 ? names.last[0] : '')).toUpperCase();
+    const photo = HandsSizes.chipPhoto;
+    final fallback = Container(
+      width: photo,
+      height: photo,
+      alignment: Alignment.center,
+      color: HandsColors.panel,
+      child: Text(initials, style: HandsText.buttonSmall),
+    );
+    return Semantics(
+      label: first.isEmpty ? 'My profile' : 'My profile, $first',
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        color: HandsColors.onTealFill,
+        shape: const StadiumBorder(
+          side: BorderSide(color: HandsColors.onTealLine),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const StadiumBorder(),
+          child: Container(
+            height: HandsSizes.headerH,
+            padding: const EdgeInsets.only(
+              left: HandsSizes.gapXS,
+              right: HandsSizes.pillPadH,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: HandsSizes.gapXS,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: HandsColors.white, width: 2),
+                  ),
+                  child: ClipOval(
+                    child: profile.photo == null
+                        ? fallback
+                        : Image.memory(
+                            profile.photo!,
+                            width: photo,
+                            height: photo,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => fallback,
+                          ),
+                  ),
+                ),
+                Flexible(
+                  child: Text(
+                    first,
+                    style: HandsText.chipName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TherapistButton extends StatelessWidget {
+  const _TherapistButton(this.onPressed);
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: HandsColors.panel,
+      foregroundColor: HandsColors.tealDeep,
+      minimumSize: const Size(0, HandsSizes.headerH),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+      ),
+    ),
+    icon: lineIcon(_stethoscopeIcon, HandsColors.tealDeep, HandsSizes.chipIcon),
+    label: Text(
+      'My therapist',
+      style: HandsText.buttonSmall,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+}
+
+/// An empty page until the Patient profile and My therapist pages land.
+class _PlaceholderPage extends StatelessWidget {
+  const _PlaceholderPage(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title, style: HandsText.sectionTitle)),
+  );
 }
 
 /// Today's Plan. No Plan can be set yet, so it shows its empty state.
