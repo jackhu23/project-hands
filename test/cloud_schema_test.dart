@@ -19,6 +19,9 @@ String migrations() {
 
 /// A cloud table's columns as `name type [not null]`, and its primary key,
 /// read from its `create table` statement.
+// shortcut: reads only the first `create table`, so a later migration that
+// alters a recorded-data table goes unchecked; read information_schema from
+// a migrated database instead once one does.
 ({List<String> columns, List<String> primaryKey}) cloudTable(
   String sql,
   String name,

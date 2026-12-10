@@ -16,94 +16,127 @@ values (
   'Test OT', 'OTR/L', '(000) 555-0100', 'ot@example.com'
 );
 
--- Patient IDs come out as P-001, P-002... in order.
+-- Patient IDs come out as P-001, P-002... in the order Patients are added.
 do $$
 declare
-  ids text[];
+  ids text[] := '{}';
+  added text;
 begin
-  with added as (
+  for i in 1..3 loop
     insert into public.patients (ot_id)
-    select '00000000-0000-0000-0000-0000000000d1'
-    from generate_series(1, 3)
-    returning id
-  )
-  select array_agg(id order by id) into ids from added;
+    values ('00000000-0000-0000-0000-0000000000d1')
+    returning id into added;
+    ids := ids || added;
+  end loop;
   assert ids = array['P-001', 'P-002', 'P-003'], format('got %s', ids);
 end;
 $$;
 
--- Saving a Plan adds a version; an old version is never overwritten.
-insert into public.plan_versions (id, patient_id, weekdays, effective_from)
-values (
-  '00000000-0000-0000-0000-0000000000a1', 'P-001', '{1,2,3,4,5,6,7}',
-  '2026-12-01T09:00:00Z'
-);
-insert into public.plan_items
-  (plan_version_id, id, position, exercise, difficulty_level, trials, runs)
-values (
-  '00000000-0000-0000-0000-0000000000a1',
-  '00000000-0000-0000-0000-0000000000b1', 0, 'Balloon Touch', 2, 20, 2
-);
--- The next version keeps the item's ID with new settings.
-insert into public.plan_versions (id, patient_id, weekdays, effective_from)
-values (
-  '00000000-0000-0000-0000-0000000000a2', 'P-001', '{1,3,5}',
-  '2026-12-05T09:00:00Z'
-);
-insert into public.plan_items
-  (plan_version_id, id, position, exercise, difficulty_level, trials, runs)
-values (
-  '00000000-0000-0000-0000-0000000000a2',
-  '00000000-0000-0000-0000-0000000000b1', 0, 'Balloon Touch', 3, 10, 1
-);
-
+-- Only the service role assigns Patient IDs.
 do $$
+declare
+  role text;
 begin
+  foreach role in array array['anon', 'authenticated'] loop
+    assert not has_function_privilege(
+      role, 'public.next_patient_id()', 'execute'
+    ), role || ' can assign Patient IDs';
+    assert not has_sequence_privilege(
+      role, 'public.patient_number', 'usage, select, update'
+    ), role || ' can use the Patient ID sequence';
+  end loop;
+end;
+$$;
+
+-- Saving a Plan adds a version; an old version is never overwritten.
+do $$
+declare
+  old_version uuid;
+  new_version uuid;
+  item uuid := '00000000-0000-0000-0000-0000000000b1';
+begin
+  select id into old_version from public.save_plan(
+    'P-001', '{1,2,3,4,5,6,7}',
+    jsonb_build_array(jsonb_build_object(
+      'id', item, 'exercise', 'Balloon Touch',
+      'difficulty_level', 2, 'trials', 20, 'runs', 2
+    ))
+  );
+  -- The next version keeps the item's ID with new settings, and adds one.
+  select id into new_version from public.save_plan(
+    'P-001', '{1,3,5}',
+    jsonb_build_array(
+      jsonb_build_object(
+        'id', item, 'exercise', 'Balloon Touch',
+        'difficulty_level', 3, 'trials', 10, 'runs', 1
+      ),
+      jsonb_build_object(
+        'exercise', 'Balloon Touch',
+        'difficulty_level', 4, 'trials', 5, 'runs', 1
+      )
+    )
+  );
+  assert (
+    select array_agg(position order by position) = '{0,1}'
+      and bool_or(id = item)
+    from public.plan_items where plan_version_id = new_version
+  ), 'the new version''s items are wrong';
+
   begin
-    update public.plan_versions set weekdays = '{1}'
-    where id = '00000000-0000-0000-0000-0000000000a1';
+    update public.plan_versions set weekdays = '{1}' where id = old_version;
     assert false, 'updated a Plan version';
   exception when raise_exception then null;
   end;
   begin
-    delete from public.plan_versions
-    where id = '00000000-0000-0000-0000-0000000000a1';
+    delete from public.plan_versions where id = old_version;
     assert false, 'deleted a Plan version';
   exception when raise_exception then null;
   end;
   begin
     update public.plan_items set difficulty_level = 4
-    where plan_version_id = '00000000-0000-0000-0000-0000000000a1';
+    where plan_version_id = old_version;
     assert false, 'updated a Plan item';
   exception when raise_exception then null;
   end;
   begin
-    delete from public.plan_items
-    where plan_version_id = '00000000-0000-0000-0000-0000000000a1';
+    delete from public.plan_items where plan_version_id = old_version;
     assert false, 'deleted a Plan item';
   exception when raise_exception then null;
   end;
+  begin
+    insert into public.plan_items
+      (plan_version_id, position, exercise, difficulty_level, trials, runs)
+    values (old_version, 1, 'Balloon Touch', 1, 5, 1);
+    assert false, 'added an item to an old Plan version';
+  exception when raise_exception then null;
+  end;
+
   assert (
-    select (difficulty_level, trials, runs) = (2, 20, 2)
-    from public.plan_items
-    where plan_version_id = '00000000-0000-0000-0000-0000000000a1'
-  ), 'the old version''s item changed';
+    select weekdays = '{1,2,3,4,5,6,7}'
+    from public.plan_versions where id = old_version
+  ), 'the old version changed';
+  assert (
+    select count(*) = 1
+      and bool_and((id, position, difficulty_level, trials, runs)
+        = (item, 0, 2, 20, 2))
+    from public.plan_items where plan_version_id = old_version
+  ), 'the old version''s items changed';
   assert (select count(*) from public.plan_versions) = 2;
 end;
 $$;
 
 -- A tablet row inserts unchanged: drift's column names and its stored
--- values (ISO 8601 text with microseconds, local with an offset or UTC with
--- Z, enums by name).
+-- values (ISO 8601 text with microseconds; local times with " -06:00"
+-- after a space, UTC ones with Z; enums by name).
 insert into public.sessions (id, patient_id, started_at, ended_at) values
-  ('s1', 'P-001', '2026-12-08T09:12:00.123456-06:00',
-   '2026-12-08T09:13:04.000001-06:00');
+  ('s1', 'P-001', '2026-12-08T09:12:00.123456 -06:00',
+   '2026-12-08T09:13:04.000001 -06:00');
 insert into public.exercise_runs
   (id, session_id, exercise, difficulty_level, balloon_count, area_width,
    area_height, started_at, ended_at, outcome)
 values
   ('r1', 's1', 'Balloon Touch', 2, 20, 1280.0, 712.5,
-   '2026-12-08T09:12:00.123456-06:00', '2026-12-08T09:13:04.000001-06:00',
+   '2026-12-08T09:12:00.123456 -06:00', '2026-12-08T09:13:04.000001 -06:00',
    'completed');
 insert into public.trials
   (id, exercise_run_id, number, center_x, center_y, body_width, body_height,
@@ -125,6 +158,8 @@ do $$
 begin
   assert (select started_at from public.exercise_runs where id = 'r1')
     = '2026-12-08T15:12:00.123456Z'::timestamptz, 'lost microseconds';
+  assert (select ended_at from public.sessions where id = 's1')
+    = '2026-12-08T15:13:04.000001Z'::timestamptz, 'lost microseconds';
   assert (select time from public.touch_samples where action_id = 'a1')
     = '2026-12-08T15:12:02.500001Z'::timestamptz, 'lost microseconds';
   -- Last active is the end of the latest Exercise Run.

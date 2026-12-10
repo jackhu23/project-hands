@@ -1,6 +1,10 @@
 -- The cloud schema (PRD 0006, ADR 0003). Names follow CONTEXT.md.
 -- Row Level Security is on for every table and has no policies yet, so the
 -- API can reach nothing until the policies from issue #53 are added.
+-- Timestamps keep only the instant, not the Patient's offset; the web app
+-- reads Patient-local days in the browser's time zone. shortcut: right while
+-- OTs and Patients are in one town (the demo); add patients.time_zone when
+-- they can be in different zones.
 
 -- What the OT web app writes.
 
@@ -36,12 +40,16 @@ as $$
   from (select nextval('public.patient_number') as n) as next;
 $$;
 
+-- Only the create-Patient Edge Function (service role) assigns Patient IDs.
+revoke all on function public.next_patient_id() from public, anon, authenticated;
+revoke all on sequence public.patient_number from public, anon, authenticated;
+
 create table public.patients (
   id text not null default public.next_patient_id(),
   ot_id uuid not null references public.ots (id),
   -- The Auth user the tablet signs in as for Pairing. Null until it is
   -- created, as its email is derived from the Patient ID.
-  auth_user_id uuid unique references auth.users (id),
+  auth_user_id uuid unique references auth.users (id) on delete set null,
   created_at timestamptz not null default now(),
   primary key (id),
   check (id ~ '^P-[0-9]{3,}$')
@@ -68,8 +76,9 @@ create table public.patient_profiles (
   primary key (patient_id)
 );
 
--- A Plan change adds a version; versions and their items are never changed
--- or deleted (see the trigger below), so past days keep the Plan they had.
+-- A Plan change adds a version (save_plan below); versions and their items
+-- are never changed or deleted, and items go only into a Patient's newest
+-- version (see the triggers below), so past days keep the Plan they had.
 -- A version with no items is a cleared Plan.
 create table public.plan_versions (
   id uuid not null default gen_random_uuid(),
@@ -116,6 +125,62 @@ for each row execute function public.refuse_plan_change();
 create trigger plan_items_never_change
 before update or delete on public.plan_items
 for each row execute function public.refuse_plan_change();
+
+create function public.refuse_item_in_old_plan() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1
+    from public.plan_versions mine
+    join public.plan_versions newer on newer.patient_id = mine.patient_id
+    where mine.id = new.plan_version_id
+      and newer.effective_from > mine.effective_from
+  ) then
+    raise exception 'A saved Plan version is never changed; save a new one';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger plan_items_only_in_newest_version
+before insert on public.plan_items
+for each row execute function public.refuse_item_in_old_plan();
+
+-- Saves a Plan as a new version taking effect now, with its items in array
+-- order, in one transaction. Each item is {id?, exercise, difficulty_level,
+-- trials, runs}; pass an item's id to keep it across versions. Runs as the
+-- caller, so Row Level Security applies.
+create function public.save_plan(
+  patient_id text,
+  weekdays integer[],
+  items jsonb
+) returns public.plan_versions
+language plpgsql
+set search_path = ''
+as $$
+declare
+  version public.plan_versions;
+begin
+  -- clock_timestamp, not now(): two saves in one transaction stay ordered.
+  insert into public.plan_versions (patient_id, weekdays, effective_from)
+  values (save_plan.patient_id, save_plan.weekdays, clock_timestamp())
+  returning * into version;
+  insert into public.plan_items
+    (plan_version_id, id, position, exercise, difficulty_level, trials, runs)
+  select
+    version.id,
+    coalesce((item ->> 'id')::uuid, gen_random_uuid()),
+    n - 1,
+    item ->> 'exercise',
+    (item ->> 'difficulty_level')::integer,
+    (item ->> 'trials')::integer,
+    (item ->> 'runs')::integer
+  from jsonb_array_elements(save_plan.items) with ordinality as i (item, n);
+  return version;
+end;
+$$;
 
 create table public.ot_notes (
   patient_id text not null references public.patients (id),
@@ -238,4 +303,5 @@ alter table public.touch_samples enable row level security;
 
 -- Patient and OT photos; private, so the apps read them through signed URLs.
 insert into storage.buckets (id, name, public)
-values ('photos', 'photos', false);
+values ('photos', 'photos', false)
+on conflict (id) do nothing;
