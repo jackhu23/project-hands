@@ -25,6 +25,9 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze
       - run: flutter test
+        # Not UTC, so tests that read cloud UTC times as local days can fail.
+        env:
+          TZ: America/Chicago
 
   # Proves the documented setup works from a clean checkout on every developer OS.
   # FVM is deliberately unpinned: it installs what a new developer would get today.
