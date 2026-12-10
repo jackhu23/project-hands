@@ -53,10 +53,17 @@ jobs:
       - run: >-
           psql -U supabase_admin -v ON_ERROR_STOP=1 -c "create table storage.buckets
           (id text primary key, name text not null, public boolean default false);
-          grant all on schema storage to postgres; grant all on storage.buckets to postgres;"
+          grant all on schema storage to postgres; grant all on storage.buckets to postgres;
+          create table storage.objects (id uuid primary key default gen_random_uuid(),
+          bucket_id text, name text, owner uuid);
+          alter table storage.objects enable row level security;
+          alter table storage.objects owner to postgres;
+          grant usage on schema storage to anon, authenticated;
+          grant select, insert, update, delete on storage.objects to anon, authenticated;"
       # In file name order, each in one transaction, as Supabase applies them.
       - run: for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 --single-transaction -f "$f"; done
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/schema_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/rls_test.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/seed_test.sql
 
   # Proves the documented setup works from a clean checkout on every developer OS.
