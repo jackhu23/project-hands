@@ -2,6 +2,8 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 
 import '../database.dart';
+import '../models.dart';
+import '../plan_rules.dart';
 import '../theme.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/line_icon.dart';
@@ -12,6 +14,11 @@ import 'my_progress_tab.dart';
 import 'session.dart';
 
 const _minBalloons = 1, _maxBalloons = 30;
+
+// shortcut: copied from home_screen.dart's red balloon icon; share it once
+// both screens can touch line_icon.dart without conflicts.
+const _balloonIcon =
+    '<svg viewBox="0 0 76 84" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="38" cy="32" rx="24" ry="29"/><path d="M26 20 Q30 11 38 9"/><path d="M34 61 L38 67 L42 61"/><path d="M38 67 Q32 74 40 82"/></svg>';
 
 /// The Balloon Touch hub. It opens on Practice (Watch how, run setup and
 /// Start); My progress shows how the Patient's runs went.
@@ -41,6 +48,36 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   int _balloons = _minBalloons;
   late int _tab = widget.initialTab;
 
+  /// Today's undone Plan items for this Exercise; empty while loading, on a
+  /// Rest day, with no Plan, or if the cache can't be read.
+  List<PlanItem> _undone = const [];
+  int _planTotal = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlan();
+  }
+
+  Future<void> _loadPlan() async {
+    try {
+      final db = widget.database;
+      final state = await db.cachedPatientState();
+      final runs = await db.select(db.exerciseRuns).get();
+      final p = planProgress(state?.planHistory ?? [], runs, DateTime.now());
+      if (!mounted) return;
+      setState(() {
+        _undone = [
+          for (final i in p.notDone)
+            if (i.exercise == 'Balloon Touch') i,
+        ];
+        _planTotal = p.total;
+      });
+    } on Object {
+      // shortcut: a failed read shows the old layout, without a retry.
+    }
+  }
+
   /// Fades the tab shown in; it starts shown.
   late final _tabFade = AnimationController(
     vsync: this,
@@ -65,14 +102,14 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   Future<int> _loadLevel() async =>
       await widget.database.lastDifficultyLevel() ?? minDifficultyLevel;
 
-  void _start() {
+  void _start([PlanItem? item]) {
     // Created once here, not in the route builder, which can run again.
     // The app's messenger outlives the hub, so Go again runs can use it.
     final messenger = ScaffoldMessenger.of(context);
     final session = Session(
       patientId: widget.patientId,
-      balloonCount: _balloons,
-      difficultyLevel: _level!,
+      balloonCount: item?.trials ?? _balloons,
+      difficultyLevel: item?.difficultyLevel ?? _level!,
       onChange: (s) => widget.database.saveSession(s).catchError((Object _) {
         // A failed save mid-run is retried by the next one, and a SnackBar
         // there would cover the stage, so only the run's last save tells.
@@ -139,22 +176,104 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
 
   Widget _practice() => SafeArea(
     top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(
-        HandsSizes.pagePadH,
-        HandsSizes.hubPadTop,
-        HandsSizes.pagePadH,
-        HandsSizes.hubPadBottom,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: HandsSizes.gap,
-        children: [
-          const Expanded(child: _WatchHowCard()),
-          Expanded(child: _setupCard()),
-        ],
-      ),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        const pad = EdgeInsets.fromLTRB(
+          HandsSizes.pagePadH,
+          HandsSizes.hubPadTop,
+          HandsSizes.pagePadH,
+          HandsSizes.hubPadBottom,
+        );
+        final planH = _planSectionH();
+        // Scrolls when the Plan shortcuts leave the lower row too short.
+        final lowerH = (box.maxHeight - pad.vertical - planH).clamp(
+          _undone.isEmpty ? 0.0 : HandsSizes.hubLowerMinH,
+          double.infinity,
+        );
+        return SingleChildScrollView(
+          padding: pad,
+          child: Column(
+            spacing: HandsSizes.gap,
+            children: [
+              if (_undone.isNotEmpty)
+                SizedBox(
+                  key: const ValueKey('plan'),
+                  height: planH - HandsSizes.gap,
+                  child: _planShortcuts(),
+                ),
+              SizedBox(
+                // Keyed, so the Exercise Demo keeps running when the Plan
+                // loads.
+                key: const ValueKey('lower'),
+                height: lowerH,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: HandsSizes.gap,
+                  children: [
+                    Expanded(child: _WatchHowCard(planned: _undone.isNotEmpty)),
+                    Expanded(child: _setupCard()),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     ),
+  );
+
+  /// The Plan shortcuts and the gap below them; 0 with none.
+  double _planSectionH() {
+    if (_undone.isEmpty) return 0;
+    final rows = (_undone.length + 1) ~/ 2;
+    return HandsSizes.planHeadH +
+        rows * HandsSizes.planCardH +
+        (rows - 1) * HandsSizes.gapS +
+        HandsSizes.gap;
+  }
+
+  Widget _planShortcuts() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: HandsSizes.gapS,
+    children: [
+      SizedBox(
+        height: HandsSizes.planHeadH - HandsSizes.gapS,
+        child: Row(
+          children: [
+            Expanded(
+              child: _oneLine(
+                Text("FROM TODAY'S PLAN", style: HandsText.eyebrow),
+              ),
+            ),
+            Text(
+              '${_undone.length} left today · set by your therapist',
+              style: HandsText.body,
+            ),
+          ],
+        ),
+      ),
+      for (var r = 0; r < _undone.length; r += 2)
+        SizedBox(
+          height: HandsSizes.planCardH,
+          child: Row(
+            spacing: HandsSizes.gap,
+            children: [
+              for (var i = r; i < r + 2; i++)
+                Expanded(
+                  child: i < _undone.length
+                      ? _PlanCard(
+                          item: _undone[i],
+                          run: _planTotal - _undone.length + i + 1,
+                          of: _planTotal,
+                          first: i == 0,
+                          onStart: () => _start(_undone[i]),
+                        )
+                      : const SizedBox(),
+                ),
+            ],
+          ),
+        ),
+    ],
   );
 
   Widget _setupCard() => Container(
@@ -167,7 +286,12 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _oneLine(Text('STEP 2 · SET UP YOUR RUN', style: HandsText.eyebrow)),
+        _oneLine(
+          Text(
+            _undone.isEmpty ? 'STEP 2 · SET UP YOUR RUN' : 'OR PRACTISE FREELY',
+            style: HandsText.eyebrow,
+          ),
+        ),
         const SizedBox(height: HandsSizes.panelGap),
         _oneLine(Text('Difficulty Level', style: HandsText.sectionTitle)),
         const SizedBox(height: HandsSizes.controlGap),
@@ -199,7 +323,13 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
           ],
         ),
         const Spacer(),
-        _StartButton(onPressed: _level == null ? null : _start),
+        _StartButton(
+          onPressed: _level == null ? null : _start,
+          outline: _undone.isNotEmpty,
+          height: _undone.isEmpty
+              ? HandsSizes.buttonPrimaryH
+              : HandsSizes.buttonSecondaryH,
+        ),
       ],
     ),
   );
@@ -207,7 +337,10 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
 
 /// Step 1: the Exercise Demo, always looping.
 class _WatchHowCard extends StatelessWidget {
-  const _WatchHowCard();
+  const _WatchHowCard({required this.planned});
+
+  /// Plan shortcuts show above, so the steps are not numbered.
+  final bool planned;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -220,7 +353,12 @@ class _WatchHowCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.gapS,
       children: [
-        _oneLine(Text('STEP 1 · WATCH HOW', style: HandsText.eyebrow)),
+        _oneLine(
+          Text(
+            planned ? 'WATCH HOW' : 'STEP 1 · WATCH HOW',
+            style: HandsText.eyebrow,
+          ),
+        ),
         // Loops while the card shows; tickers stop when a route covers it.
         const Expanded(child: ExerciseDemo()),
       ],
@@ -402,27 +540,45 @@ class _Stepper extends StatelessWidget {
       );
 }
 
+/// Start. Gradient by default; [outline] is the quieter one beside Plan
+/// shortcuts.
 class _StartButton extends StatelessWidget {
-  const _StartButton({required this.onPressed});
+  const _StartButton({
+    required this.onPressed,
+    this.outline = false,
+    this.height = HandsSizes.buttonPrimaryH,
+  });
 
   final VoidCallback? onPressed;
+  final bool outline;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(HandsSizes.radiusCard);
+    final colour = outline ? HandsColors.tealLink : HandsColors.white;
     return Opacity(
       opacity: onPressed == null ? 0.5 : 1,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: HandsGradients.brandButton,
+          gradient: outline ? null : HandsGradients.brandButton,
+          color: outline ? HandsColors.white : null,
+          border: outline
+              ? Border.all(
+                  color: HandsColors.borderStrong,
+                  width: HandsSizes.controlBorderW,
+                )
+              : null,
           borderRadius: radius,
-          boxShadow: const [
-            BoxShadow(
-              color: HandsColors.shadowStrong,
-              blurRadius: HandsSizes.shadowBlur,
-              offset: Offset(0, HandsSizes.shadowDy),
-            ),
-          ],
+          boxShadow: outline
+              ? null
+              : const [
+                  BoxShadow(
+                    color: HandsColors.shadowStrong,
+                    blurRadius: HandsSizes.shadowBlur,
+                    offset: Offset(0, HandsSizes.shadowDy),
+                  ),
+                ],
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -430,14 +586,20 @@ class _StartButton extends StatelessWidget {
             onTap: onPressed,
             borderRadius: radius,
             child: SizedBox(
-              height: HandsSizes.buttonPrimaryH,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: HandsSizes.gapS,
-                children: [
-                  Text('Start', style: HandsText.button),
-                  lineIcon(arrowIcon, HandsColors.white, HandsSizes.startIcon),
-                ],
+              height: height,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: HandsSizes.gapS,
+                  children: [
+                    Text(
+                      'Start',
+                      style: HandsText.button.copyWith(color: colour),
+                    ),
+                    lineIcon(arrowIcon, colour, HandsSizes.startIcon),
+                  ],
+                ),
               ),
             ),
           ),
@@ -445,4 +607,69 @@ class _StartButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One undone Plan item, with its own Start.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.item,
+    required this.run,
+    required this.of,
+    required this.first,
+    required this.onStart,
+  });
+
+  final PlanItem item;
+  final int run, of;
+
+  /// The next item: highlighted, with the gradient Start.
+  final bool first;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: HandsSizes.panelPad),
+    decoration: BoxDecoration(
+      color: first ? HandsColors.panel : HandsColors.white,
+      border: Border.all(
+        color: first ? HandsColors.borderStrong : HandsColors.border,
+        width: HandsSizes.borderW,
+      ),
+      borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+    ),
+    child: Row(
+      spacing: HandsSizes.gapS,
+      children: [
+        lineIcon(_balloonIcon, HandsColors.red, HandsSizes.planIcon),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _oneLine(
+                Text(
+                  '${first ? 'NEXT' : 'LATER'} · RUN $run OF $of',
+                  style: HandsText.eyebrow,
+                ),
+              ),
+              _oneLine(
+                Text(
+                  'Level ${item.difficultyLevel} · ${item.trials} balloons',
+                  style: HandsText.sectionTitle,
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          width: HandsSizes.planStartW,
+          child: _StartButton(
+            onPressed: onStart,
+            outline: !first,
+            height: HandsSizes.planStartH,
+          ),
+        ),
+      ],
+    ),
+  );
 }
