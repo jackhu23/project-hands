@@ -120,6 +120,14 @@ abstract final class HandsGradients {
     colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
   );
 
+  /// The OT web app's sidebar (CSS: linear-gradient(180deg, …)).
+  static const brandVertical = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [HandsColors.tealBright, HandsColors.tealMid, HandsColors.tealDeep],
+    stops: [0.0, 0.45, 1.0],
+  );
+
   /// Run-screen play area.
   static const stage = RadialGradient(
     radius: 0.9,
@@ -317,6 +325,18 @@ abstract final class HandsSizes {
   static const webButtonH = 52.0;
   static const radiusInput = 10.0;
   static const webMinTouch = 40.0;
+  static const webSidebarW = 300.0;
+  static const webSidebarLogoH = 26.0;
+  static const webSidebarGap = 12.0;
+  static const webRowMinH = 60.0;
+  static const webRadiusRow = 10.0;
+  static const webAvatar = 40.0;
+  static const webHeaderAvatar = 72.0;
+  static const webContentMaxW = 1200.0;
+  static const webContentPadH = 32.0;
+  static const webContentPadV = 28.0;
+  static const webTabH = 50.0;
+  static const webStateIcon = 96.0; // icon circle on W2 and Couldn't load
 
   static const balloonW = 134.0;
   static const balloonH = 178.0; // includes string; hit area is the body only
@@ -472,6 +492,19 @@ abstract final class HandsText {
   static final webHint = _n(15, FontWeight.w400, HandsColors.inkMuted);
   static final webError = _n(15, FontWeight.w700, HandsColors.redDeep);
   static final webFooter = _n(15, FontWeight.w400, HandsColors.onTealMuted);
+  static final webSidebarEyebrow = _n(
+    12,
+    FontWeight.w800,
+    HandsColors.redOnTeal,
+    ls: 1.5,
+  );
+  static final webRowName = _n(15, FontWeight.w800, HandsColors.white);
+  static final webRowSub = _n(13, FontWeight.w400, HandsColors.onTealMuted);
+  static final webName = _n(28, FontWeight.w900, HandsColors.tealHeading);
+  static final webInfo = _n(15, FontWeight.w400, HandsColors.inkMuted);
+  static final webChip = _n(13, FontWeight.w800, HandsColors.inkMuted);
+  static final webTab = _n(15, FontWeight.w800, HandsColors.inkMuted);
+  static final webStateTitle = _n(26, FontWeight.w900, HandsColors.tealHeading);
   static final statusPill = _n(
     13,
     FontWeight.w800,

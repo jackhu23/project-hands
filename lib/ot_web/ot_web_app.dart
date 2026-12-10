@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../cloud/cloud_backend.dart';
 import '../theme.dart';
+import 'ot_shell.dart';
+import 'patient_page.dart';
 import 'sign_in_screen.dart';
 
 /// The OT web app (ADR 0004): URL routes, with every page but Sign in
@@ -68,21 +70,56 @@ class _OtWebAppState extends State<OtWebApp> {
       ),
       GoRoute(
         path: '/',
-        builder: (context, state) => _Landing(
-          backend: widget.backend,
-          lastViewed: _lastViewed,
-          onSignOut: () => _signOut(context),
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          Landing(
+            lastViewed: _lastViewed,
+            onAddPatient: () => context.go('/patients/new'),
+          ),
         ),
       ),
+      // shortcut: an empty page until Add Patient (#73) fills it.
       GoRoute(
-        path: '/patients/:id/runs',
-        builder: (context, state) => _Placeholder(
-          title: _lastViewed = state.pathParameters['id']!,
-          onSignOut: () => _signOut(context),
+        path: '/patients/new',
+        pageBuilder: (context, state) =>
+            _shell(context, state, const SizedBox.shrink()),
+      ),
+      GoRoute(
+        path: '/patients/:id/:tab',
+        redirect: (context, state) =>
+            patientTabs.containsKey(state.pathParameters['tab'])
+            ? null
+            : '/patients/${state.pathParameters['id']}/runs',
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          PatientPage(
+            patientId: state.pathParameters['id']!,
+            tab: state.pathParameters['tab']!,
+            onViewed: (id) => _lastViewed = id,
+          ),
         ),
       ),
     ],
   );
+
+  // One page key for every signed-in route, so the shell stays put while the
+  // OT moves between pages: the Patient list loads once per sign-in and
+  // search keeps its text. Not a ShellRoute, whose nested Navigator would
+  // trap Tab inside the page and out of the sidebar.
+  Page<void> _shell(BuildContext context, GoRouterState state, Widget page) =>
+      NoTransitionPage(
+        key: const ValueKey('shell'),
+        child: OtShell(
+          backend: widget.backend,
+          selectedId: state.pathParameters['id'],
+          onOpen: (id) => context.go('/patients/$id/runs'),
+          onAddPatient: () => context.go('/patients/new'),
+          onSignOut: () => _signOut(context),
+          child: page,
+        ),
+      );
 
   @override
   void dispose() {
@@ -96,83 +133,5 @@ class _OtWebAppState extends State<OtWebApp> {
     debugShowCheckedModeBanner: false,
     theme: handsTheme,
     routerConfig: _router,
-  );
-}
-
-/// Spec D4: opens the last-viewed Patient, else the first, else shows the
-/// no-Patients state.
-class _Landing extends StatefulWidget {
-  const _Landing({
-    required this.backend,
-    required this.lastViewed,
-    required this.onSignOut,
-  });
-
-  final CloudBackend backend;
-  final String? lastViewed;
-  final VoidCallback onSignOut;
-
-  @override
-  State<_Landing> createState() => _LandingState();
-}
-
-class _LandingState extends State<_Landing> {
-  late final Future<List<String>> _patientIds = _open();
-
-  Future<List<String>> _open() async {
-    final ids = [
-      for (final row in await widget.backend.patients()) row.profile.patientId,
-    ];
-    // The last-viewed Patient may belong to another OT, or be gone.
-    final id = ids.contains(widget.lastViewed)
-        ? widget.lastViewed
-        : ids.firstOrNull;
-    if (id != null && mounted) context.go('/patients/$id/runs');
-    return ids;
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _patientIds,
-    builder: (context, snapshot) => switch (snapshot) {
-      AsyncSnapshot(hasError: true) => _Placeholder(
-        title: "Couldn't load your Patients.",
-        onSignOut: widget.onSignOut,
-      ),
-      AsyncSnapshot(data: []) => _Placeholder(
-        title: "You don't have any Patients yet.",
-        onSignOut: widget.onSignOut,
-      ),
-      _ => const Scaffold(backgroundColor: HandsColors.webCanvas),
-    },
-  );
-}
-
-// shortcut: a bare page until the app shell and Patient page (#70) replace it.
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.title, required this.onSignOut});
-
-  final String title;
-  final VoidCallback onSignOut;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: HandsColors.webCanvas,
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(title, style: HandsText.webTitle),
-          const SizedBox(height: HandsSizes.gap),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, HandsSizes.webMinTouch),
-            ),
-            onPressed: onSignOut,
-            child: Text('Sign out', style: HandsText.webLabel),
-          ),
-        ],
-      ),
-    ),
   );
 }
