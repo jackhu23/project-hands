@@ -9,6 +9,7 @@
 revoke all on all tables in schema public from anon, authenticated;
 -- And for tables later migrations add, which Supabase would otherwise open up.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke execute on functions from public, anon;
 
 -- Helpers that read the ownership tables as their owner, so a policy on one
 -- table can look at another without the two policies recursing.
@@ -134,16 +135,20 @@ using (public.can_read_patient(patient_id))
 with check (public.can_read_patient(patient_id));
 
 -- A tablet may change only the photo of the profile it can read, and nobody
--- may date a photo change in the future (the latest change wins).
+-- may date a photo change in the future (the latest change wins): a date
+-- ahead of the server's clock, as from a tablet with a fast clock, is
+-- stored as now() rather than refused, so an upload never stalls on it.
 create function public.refuse_tablet_profile_edit() returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.photo_changed_at > now() then
-    raise exception 'A photo change can''t be dated in the future';
+  if new.photo_changed_at > now()
+    and (tg_op = 'INSERT' or new.photo_changed_at is distinct from old.photo_changed_at)
+  then
+    new.photo_changed_at := now();
   end if;
-  if public.is_this_tablet(old.patient_id)
+  if tg_op = 'UPDATE' and public.is_this_tablet(old.patient_id)
     and (to_jsonb(new) - 'photo_path' - 'photo_changed_at')
       is distinct from (to_jsonb(old) - 'photo_path' - 'photo_changed_at')
   then
@@ -154,7 +159,7 @@ end;
 $$;
 
 create trigger profiles_tablet_photo_only
-before update on public.patient_profiles
+before insert or update on public.patient_profiles
 for each row execute function public.refuse_tablet_profile_edit();
 
 -- Plan versions and items are append-only (triggers in the schema migration).

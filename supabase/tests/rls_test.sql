@@ -148,6 +148,9 @@ begin
   assert not has_table_privilege('authenticated', 'public.rls_test_future', 'select')
     and not has_table_privilege('anon', 'public.rls_test_future', 'select'),
     'a new table is open to the API roles';
+  create function public.rls_test_future_fn() returns void language sql as 'select';
+  assert not has_function_privilege('anon', 'public.rls_test_future_fn()', 'execute'),
+    'a new function is open to anon';
 end;
 $$;
 
@@ -171,7 +174,8 @@ $$;
 -- Patients with no note, appointment or profile yet, one per OT, and photos.
 insert into public.patients (id, ot_id) values
   ('P-903', 'bbbbbbbb-0000-0000-0000-000000000011'),
-  ('P-904', 'aaaaaaaa-0000-0000-0000-000000000011');
+  ('P-904', 'aaaaaaaa-0000-0000-0000-000000000011'),
+  ('P-905', 'aaaaaaaa-0000-0000-0000-000000000011');
 insert into storage.objects (bucket_id, name) values
   ('photos', 'P-901/a.jpg'), ('photos', 'P-902/a.jpg'),
   ('photos', 'aaaaaaaa-0000-0000-0000-000000000011/a.jpg'),
@@ -222,6 +226,11 @@ begin
     'OT A can''t add a profile for their Patient';
   assert rls_test.affected($q$delete from public.next_appointments where patient_id = 'P-904'$q$) = 1,
     'OT A can''t delete their Patient''s appointment';
+  -- A photo change dated ahead of the server is stored as now(), on insert too.
+  assert rls_test.affected($q$insert into public.patient_profiles (patient_id, full_name, first_name, birthday, start_date, photo_path, photo_changed_at) values ('P-905', 'x', 'x', '1950-01-01', '2026-10-01', 'P-905/x.jpg', now() + interval '1 day')$q$) = 1,
+    'OT A can''t add a profile with a photo';
+  assert (select photo_changed_at from public.patient_profiles where patient_id = 'P-905') <= now(),
+    'OT A dated a photo in the future';
   -- A photo path stays in its owner's folder.
   assert rls_test.affected($q$update public.patient_profiles set photo_path = 'P-902/x.jpg' where patient_id = 'P-901'$q$) = 0,
     'OT A points P-901 at P-902''s photo';
@@ -244,6 +253,12 @@ begin
     'OT A writes outside the photos bucket';
   assert rls_test.affected($q$delete from storage.objects where name like 'P-902/%'$q$) = 0,
     'OT A deletes P-902''s photo';
+  assert rls_test.affected($q$update storage.objects set name = 'P-902/m.jpg' where name = 'P-901/a.jpg'$q$) = 0,
+    'OT A moves a photo into P-902''s folder';
+  assert rls_test.affected($q$update storage.objects set name = 'bbbbbbbb-0000-0000-0000-000000000011/m.jpg' where name = 'P-901/a.jpg'$q$) = 0,
+    'OT A moves a photo into OT B''s folder';
+  assert rls_test.affected($q$update storage.objects set name = 'P-901/b.jpg' where name = 'P-901/a.jpg'$q$) = 1,
+    'OT A can''t rename a photo in their Patient''s folder';
   -- Patients and their IDs are the create-Patient function's job.
   assert rls_test.affected($q$insert into public.patients (id, ot_id) values ('P-903', 'aaaaaaaa-0000-0000-0000-000000000011')$q$) = 0,
     'OT A inserts a Patient';
@@ -289,7 +304,7 @@ $$;
 do $$
 begin
   perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
-  assert rls_test.affected($q$update public.patient_profiles set photo_path = 'x' where patient_id = 'P-902'$q$) = 0,
+  assert rls_test.affected($q$update public.patient_profiles set photo_path = 'P-902/x.jpg' where patient_id = 'P-902'$q$) = 0,
     'tablet 1 changes P-902 photo';
   assert rls_test.affected($q$insert into public.sessions (id, patient_id, started_at) values ('s9', 'P-902', now())$q$) = 0,
     'tablet 1 records a Session for P-902';
@@ -343,8 +358,10 @@ begin
     'tablet edits first_name along with the photo';
   assert rls_test.affected($q$update public.patient_profiles set photo_path = 'P-902/p.jpg'$q$) = 0,
     'tablet points at P-902''s photo';
-  assert rls_test.affected($q$update public.patient_profiles set photo_changed_at = now() + interval '1 day'$q$) = 0,
-    'tablet dates its photo in the future';
+  assert rls_test.affected($q$update public.patient_profiles set photo_changed_at = now() + interval '1 day'$q$) = 1,
+    'tablet with a fast clock is refused';
+  assert (select photo_changed_at from public.patient_profiles) <= now(),
+    'tablet dated its photo in the future';
   -- Photos in Storage: its own folder only.
   assert rls_test.affected($q$insert into storage.objects (bucket_id, name) values ('photos', 'P-901/t.jpg')$q$) = 1,
     'tablet can''t upload its photo';
@@ -354,6 +371,12 @@ begin
     'tablet uploads its OT''s photo';
   assert rls_test.affected($q$delete from storage.objects where name like 'P-902/%' or name like 'aaaaaaaa%'$q$) = 0,
     'tablet deletes photos that aren''t its own';
+  assert rls_test.affected($q$update storage.objects set name = 'P-902/m.jpg' where name = 'P-901/t.jpg'$q$) = 0,
+    'tablet moves a photo into P-902''s folder';
+  assert rls_test.affected($q$update storage.objects set name = 'aaaaaaaa-0000-0000-0000-000000000011/m.jpg' where name = 'P-901/t.jpg'$q$) = 0,
+    'tablet moves a photo into its OT''s folder';
+  assert rls_test.affected($q$update storage.objects set name = 'P-901/t2.jpg' where name = 'P-901/t.jpg'$q$) = 1,
+    'tablet can''t rename its photo';
   -- Its own recorded data goes in.
   assert rls_test.affected($q$insert into public.sessions (id, patient_id, started_at, ended_at) values ('s11', 'P-901', now(), now())$q$) = 1, 'tablet Session';
   assert rls_test.affected($q$insert into public.exercise_runs (id, session_id, exercise, difficulty_level, balloon_count, area_width, area_height, started_at) values ('r11', 's11', 'balloon_touch', 1, 1, 1, 1, now())$q$) = 1, 'tablet Exercise Run';
@@ -410,6 +433,8 @@ begin
   end loop;
   assert rls_test.affected($q$select public.save_plan('P-901', '{1}', '[]')$q$) = 0, 'anon saves a Plan';
   assert rls_test.affected($q$select 1 from storage.objects$q$) = 0, 'anon reads photos';
+  assert rls_test.affected($q$insert into storage.objects (bucket_id, name) values ('photos', 'P-901/anon.jpg')$q$) = 0,
+    'anon uploads a photo';
   reset role;
 end;
 $$;
