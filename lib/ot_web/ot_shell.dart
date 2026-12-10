@@ -132,15 +132,18 @@ class _OtShellState extends State<OtShell> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PatientSidebar(
-              ot: data?.ot,
-              patients: data?.patients,
-              loading: data == null && !_failed && _slow,
-              selectedId: widget.selectedId,
-              searchFocus: _searchFocus,
-              onOpen: widget.onOpen,
-              onAddPatient: widget.onAddPatient,
-              onSignOut: widget.onSignOut,
+            // Tab goes through the whole sidebar before the page.
+            FocusTraversalGroup(
+              child: PatientSidebar(
+                ot: data?.ot,
+                patients: data?.patients,
+                loading: data == null && !_failed && _slow,
+                selectedId: widget.selectedId,
+                searchFocus: _searchFocus,
+                onOpen: widget.onOpen,
+                onAddPatient: widget.onAddPatient,
+                onSignOut: widget.onSignOut,
+              ),
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -154,7 +157,7 @@ class _OtShellState extends State<OtShell> {
                     constraints: const BoxConstraints(
                       maxWidth: HandsSizes.webContentMaxW,
                     ),
-                    child: content,
+                    child: FocusTraversalGroup(child: content),
                   ),
                 ),
               ),

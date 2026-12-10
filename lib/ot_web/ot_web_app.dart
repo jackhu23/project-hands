@@ -68,45 +68,57 @@ class _OtWebAppState extends State<OtWebApp> {
           onSignedIn: () => GoRouter.of(context).refresh(),
         ),
       ),
-      // The shell stays put while the OT moves between its pages, so the
-      // Patient list loads once per sign-in and search keeps its text.
-      ShellRoute(
-        builder: (context, state, child) => OtShell(
+      GoRoute(
+        path: '/',
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          Landing(
+            lastViewed: _lastViewed,
+            onAddPatient: () => context.go('/patients/new'),
+          ),
+        ),
+      ),
+      // shortcut: an empty page until Add Patient (#73) fills it.
+      GoRoute(
+        path: '/patients/new',
+        pageBuilder: (context, state) =>
+            _shell(context, state, const SizedBox.shrink()),
+      ),
+      GoRoute(
+        path: '/patients/:id/:tab',
+        redirect: (context, state) =>
+            patientTabs.containsKey(state.pathParameters['tab'])
+            ? null
+            : '/patients/${state.pathParameters['id']}/runs',
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          PatientPage(
+            patientId: _lastViewed = state.pathParameters['id']!,
+            tab: state.pathParameters['tab']!,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  // One page key for every signed-in route, so the shell stays put while the
+  // OT moves between pages: the Patient list loads once per sign-in and
+  // search keeps its text. Not a ShellRoute, whose nested Navigator would
+  // trap Tab inside the page and out of the sidebar.
+  Page<void> _shell(BuildContext context, GoRouterState state, Widget page) =>
+      NoTransitionPage(
+        key: const ValueKey('shell'),
+        child: OtShell(
           backend: widget.backend,
           selectedId: state.pathParameters['id'],
           onOpen: (id) => context.go('/patients/$id/runs'),
           onAddPatient: () => context.go('/patients/new'),
           onSignOut: () => _signOut(context),
-          child: child,
+          child: page,
         ),
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (context, state) => Landing(
-              lastViewed: _lastViewed,
-              onAddPatient: () => context.go('/patients/new'),
-            ),
-          ),
-          // shortcut: an empty page until Add Patient (#73) fills it.
-          GoRoute(
-            path: '/patients/new',
-            builder: (context, state) => const SizedBox.shrink(),
-          ),
-          GoRoute(
-            path: '/patients/:id/:tab',
-            redirect: (context, state) =>
-                patientTabs.containsKey(state.pathParameters['tab'])
-                ? null
-                : '/patients/${state.pathParameters['id']}/runs',
-            builder: (context, state) => PatientPage(
-              patientId: _lastViewed = state.pathParameters['id']!,
-              tab: state.pathParameters['tab']!,
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
+      );
 
   @override
   void dispose() {

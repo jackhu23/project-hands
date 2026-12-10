@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hands/cloud/cloud_backend.dart';
@@ -324,5 +325,69 @@ void main() {
     expect(inSidebar(find.text('Rosa Delgado')), findsNothing);
     expect(inSidebar(marked('ar')), findsNWidgets(2));
     expect(find.text('2 of 3'), findsOneWidget);
+  });
+
+  testWidgets('"p-003" finds Rosa by Patient ID', (tester) async {
+    await pumpApp(tester, three());
+
+    await tester.enterText(search, 'p-003');
+    await tester.pumpAndSettle();
+
+    expect(inSidebar(find.text('Rosa Delgado')), findsOneWidget);
+    expect(inSidebar(find.text('Evelyn Hart')), findsNothing);
+    expect(inSidebar(marked('P-003')), findsOneWidget);
+    expect(find.text('1 of 3'), findsOneWidget);
+  });
+
+  testWidgets('no match says so', (tester) async {
+    await pumpApp(tester, three());
+
+    await tester.enterText(search, 'zz');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No Patients match "zz".'), findsOneWidget);
+    expect(find.text('0 of 3'), findsOneWidget);
+  });
+
+  testWidgets('/ searches, arrows pick a Patient, Enter opens, Esc clears', (
+    tester,
+  ) async {
+    await pumpApp(tester, three(), at: '/patients/P-001/runs');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+    await tester.pump();
+    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    await tester.enterText(search, 'ar');
+    await tester.pump();
+    // Evelyn is picked as you type; down moves to Marcus.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(location(tester), '/patients/P-002/runs');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(location(tester), '/patients/P-001/runs');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(inSidebar(find.text('Rosa Delgado')), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('Tab reaches the Patient rows and Enter opens one', (
+    tester,
+  ) async {
+    await pumpApp(tester, three(), at: '/patients/P-001/runs');
+
+    // Search, Add Patient, then the rows: Evelyn, Marcus, Rosa.
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(location(tester), '/patients/P-003/runs');
   });
 }
