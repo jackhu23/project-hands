@@ -55,7 +55,9 @@ export function supabaseBackend(
       );
     },
     async planSaved(patientId) {
-      const rows = ok(await db.from("plan_versions").select("id").eq("patient_id", patientId).limit(1));
+      const rows = ok(
+        await db.from("plan_versions").select("id").eq("patient_id", patientId).limit(1),
+      );
       return rows.length > 0;
     },
     async deletePatient(patientId, authUserId) {
