@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { createClient } from "@supabase/supabase-js";
 import type { Backend } from "./handlers.ts";
 
 // The service role key comes from the function's environment, never from the repo.
