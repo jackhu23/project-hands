@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'balloon_touch/session.dart';
+import 'models.dart';
 
 part 'database.g.dart';
 
@@ -108,6 +109,87 @@ class TouchSamples extends Table {
   Set<Column> get primaryKey => {actionId, sequence};
 }
 
+// What the OT sets, cached for the paired Patient so the tablet works
+// offline (ADR 0003). It holds one Patient at a time.
+
+@DataClassName('PatientProfileRow')
+class PatientProfiles extends Table {
+  TextColumn get patientId => text().references(Patients, #id)();
+  TextColumn get fullName => text()();
+  DateTimeColumn get birthday => dateTime()();
+  DateTimeColumn get startDate => dateTime()();
+  BlobColumn get photo => blob().nullable()();
+  DateTimeColumn get photoChangedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {patientId};
+}
+
+@DataClassName('PlanVersionRow')
+class PlanVersions extends Table {
+  TextColumn get patientId => text()();
+
+  /// 1 for the oldest version.
+  IntColumn get number => integer()();
+  DateTimeColumn get effectiveFrom => dateTime()();
+
+  /// Bit `1 << d` is set for each weekday d, `DateTime.monday` to
+  /// `DateTime.sunday`.
+  IntColumn get weekdays => integer()();
+
+  @override
+  Set<Column> get primaryKey => {patientId, number};
+}
+
+@DataClassName('PlanItemRow')
+class PlanItems extends Table {
+  TextColumn get patientId => text()();
+  IntColumn get planVersion => integer()();
+  IntColumn get position => integer()();
+  TextColumn get exercise => text()();
+  IntColumn get difficultyLevel => integer()();
+  IntColumn get trials => integer()();
+  IntColumn get runs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {patientId, planVersion, position};
+}
+
+@DataClassName('OtNoteRow')
+class OtNotes extends Table {
+  TextColumn get patientId => text()();
+  TextColumn get content => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {patientId};
+}
+
+/// The next appointment; no row means none.
+@DataClassName('AppointmentRow')
+class Appointments extends Table {
+  TextColumn get patientId => text()();
+  DateTimeColumn get startsAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {patientId};
+}
+
+/// The Patient's OT, with their Clinic.
+@DataClassName('OtRow')
+class Ots extends Table {
+  TextColumn get patientId => text()();
+  TextColumn get fullName => text()();
+  TextColumn get credentials => text()();
+  TextColumn get phone => text()();
+  TextColumn get email => text()();
+  BlobColumn get photo => blob().nullable()();
+  TextColumn get clinic => text()();
+
+  @override
+  Set<Column> get primaryKey => {patientId};
+}
+
 /// An ended Exercise Run with its Trials (by number), Actions and pauses.
 typedef RunRecord = ({
   ExerciseRunRow run,
@@ -126,6 +208,12 @@ typedef RunRecord = ({
     Pauses,
     Actions,
     TouchSamples,
+    PatientProfiles,
+    PlanVersions,
+    PlanItems,
+    OtNotes,
+    Appointments,
+    Ots,
   ],
 )
 class HandsDatabase extends _$HandsDatabase {
@@ -135,30 +223,182 @@ class HandsDatabase extends _$HandsDatabase {
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
-      // shortcut: no release has shipped and only synthetic data exists, so
-      // version 1's rows are dropped; write real migrations from the first
-      // release on.
-      for (final table in allTables.toList().reversed) {
-        await m.deleteTable(table.actualTableName);
+      if (from < 2) {
+        // shortcut: no release had shipped and only synthetic data existed,
+        // so version 1's rows are dropped.
+        for (final table in allTables.toList().reversed) {
+          await m.deleteTable(table.actualTableName);
+        }
+        await m.createAll();
+        return;
       }
-      await m.createAll();
+      if (from < 3) {
+        for (final table in _otSetTables) {
+          await m.createTable(table);
+        }
+      }
     },
   );
 
+  List<TableInfo> get _otSetTables => [
+    patientProfiles,
+    planVersions,
+    planItems,
+    otNotes,
+    appointments,
+    ots,
+  ];
+
   /// Runs at startup: stops any run the app closed on, and returns the
-  /// temporary Patient's ID, saving one on first launch.
-  Future<String> launch() => transaction(() async {
+  /// paired Patient's ID, or null before Pairing.
+  Future<String?> launch() => transaction(() async {
     await _stopOpenRuns();
-    final patient = await select(patients).getSingleOrNull();
-    if (patient != null) return patient.id;
-    final id = randomId();
-    await into(patients).insert(PatientRow(id: id, createdAt: DateTime.now()));
-    return id;
+    return (await select(patientProfiles).getSingleOrNull())?.patientId;
+  });
+
+  /// Replaces the cache of what the OT sets with [state], for the Patient
+  /// this tablet is paired to.
+  Future<void> cachePatientState(PatientState state) => transaction(() async {
+    final p = state.profile;
+    final id = p.patientId;
+    for (final table in _otSetTables) {
+      await delete(table).go();
+    }
+    await into(patients).insert(
+      PatientRow(id: id, createdAt: DateTime.now()),
+      mode: InsertMode.insertOrIgnore,
+    );
+    await batch((b) {
+      b.insert(
+        patientProfiles,
+        PatientProfileRow(
+          patientId: id,
+          fullName: p.fullName,
+          birthday: p.birthday,
+          startDate: p.startDate,
+          photo: p.photo,
+          photoChangedAt: p.photoChangedAt,
+        ),
+      );
+      for (final (i, v) in state.planHistory.indexed) {
+        b.insert(
+          planVersions,
+          PlanVersionRow(
+            patientId: id,
+            number: i + 1,
+            effectiveFrom: v.effectiveFrom,
+            weekdays: v.plan.weekdays.fold(0, (bits, d) => bits | 1 << d),
+          ),
+        );
+        b.insertAll(planItems, [
+          for (final (position, item) in v.plan.items.indexed)
+            PlanItemRow(
+              patientId: id,
+              planVersion: i + 1,
+              position: position,
+              exercise: item.exercise,
+              difficultyLevel: item.difficultyLevel,
+              trials: item.trials,
+              runs: item.runs,
+            ),
+        ]);
+      }
+      if (state.otNote case final note?) {
+        b.insert(
+          otNotes,
+          OtNoteRow(
+            patientId: id,
+            content: note.text,
+            updatedAt: note.updatedAt,
+          ),
+        );
+      }
+      if (state.nextAppointment case final startsAt?) {
+        b.insert(
+          appointments,
+          AppointmentRow(patientId: id, startsAt: startsAt),
+        );
+      }
+      final ot = state.ot;
+      b.insert(
+        ots,
+        OtRow(
+          patientId: id,
+          fullName: ot.fullName,
+          credentials: ot.credentials,
+          phone: ot.phone,
+          email: ot.email,
+          photo: ot.photo,
+          clinic: ot.clinic,
+        ),
+      );
+    });
+  });
+
+  /// What the OT set for the paired Patient, as last cached, or null before
+  /// Pairing. In one transaction, so a refresh can't land mid-read.
+  Future<PatientState?> cachedPatientState() => transaction(() async {
+    final p = await select(patientProfiles).getSingleOrNull();
+    if (p == null) return null;
+    final versions = await (select(
+      planVersions,
+    )..orderBy([(v) => OrderingTerm(expression: v.number)])).get();
+    final items = await (select(
+      planItems,
+    )..orderBy([(i) => OrderingTerm(expression: i.position)])).get();
+    final note = await select(otNotes).getSingleOrNull();
+    final ot = await select(ots).getSingle();
+    return (
+      profile: PatientProfile(
+        patientId: p.patientId,
+        fullName: p.fullName,
+        birthday: p.birthday,
+        startDate: p.startDate,
+        photo: p.photo,
+        photoChangedAt: p.photoChangedAt,
+      ),
+      // The tablet only downloads a PatientState while paired.
+      paired: true,
+      planHistory: [
+        for (final v in versions)
+          (
+            effectiveFrom: v.effectiveFrom,
+            plan: Plan(
+              weekdays: {
+                for (var d = DateTime.monday; d <= DateTime.sunday; d++)
+                  if (v.weekdays & (1 << d) != 0) d,
+              },
+              items: [
+                for (final i in items)
+                  if (i.planVersion == v.number)
+                    (
+                      exercise: i.exercise,
+                      difficultyLevel: i.difficultyLevel,
+                      trials: i.trials,
+                      runs: i.runs,
+                    ),
+              ],
+            ),
+          ),
+      ],
+      otNote: note == null
+          ? null
+          : (text: note.content, updatedAt: note.updatedAt),
+      nextAppointment: (await select(appointments).getSingleOrNull())?.startsAt,
+      ot: OtDetails(
+        fullName: ot.fullName,
+        credentials: ot.credentials,
+        phone: ot.phone,
+        email: ot.email,
+        photo: ot.photo,
+        clinic: ot.clinic,
+      ),
+    );
   });
 
   /// Ends each open run at its last recorded activity.
