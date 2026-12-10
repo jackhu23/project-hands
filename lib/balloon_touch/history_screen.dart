@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../database.dart';
+import '../models.dart';
 import '../theme.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/loading_section.dart';
@@ -58,6 +59,7 @@ class AllRunsScreen extends StatefulWidget {
     super.key,
     required this.runs,
     required this.missLiftOffs,
+    this.otNote,
     this.backLabel = 'Back to my progress',
     this.patientActions = true,
   });
@@ -67,6 +69,9 @@ class AllRunsScreen extends StatefulWidget {
 
   /// Passed on to each run's Run summary.
   final MissLiftOffs missLiftOffs;
+
+  /// Passed on to each Run summary; null hides its OT note card.
+  final Future<OtNote?> Function()? otNote;
 
   /// Where the header Back goes, read out.
   final String backLabel;
@@ -489,6 +494,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
         builder: (_) => RunSummaryScreen(
           runs: widget.runs,
           missLiftOffs: widget.missLiftOffs,
+          otNote: widget.otNote,
           runId: run.id,
           backLabel: 'Back to all runs',
           onBackToPlan: widget.patientActions

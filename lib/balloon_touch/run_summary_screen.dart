@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../database.dart';
+import '../models.dart';
 import '../theme.dart';
+import '../therapist/ot_note_card.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
@@ -14,7 +16,11 @@ import 'session.dart';
 
 /// A Run summary and where each Miss lifted off, as a share of the play
 /// area's width and height.
-typedef _Loaded = ({RunSummary summary, List<({int trial, Offset at})> misses});
+typedef _Loaded = ({
+  RunSummary summary,
+  List<({int trial, Offset at})> misses,
+  OtNote? note,
+});
 
 /// Shown while the run loads, in the shape of a real one.
 final _placeholder = (
@@ -53,6 +59,7 @@ final _placeholder = (
     levelReactionTime: null,
   ),
   misses: const <({int trial, Offset at})>[],
+  note: null,
 );
 
 /// Where each Miss of an Exercise Run lifted off, in play-area pixels, as
@@ -74,6 +81,7 @@ class RunSummaryScreen extends StatefulWidget {
     required this.runs,
     required this.missLiftOffs,
     required this.runId,
+    this.otNote,
     this.backLabel = 'Back to my progress',
     this.onBack,
     this.onBackToPlan,
@@ -85,6 +93,10 @@ class RunSummaryScreen extends StatefulWidget {
   final Future<List<RunRecord>> Function() runs;
   final MissLiftOffs missLiftOffs;
   final String runId;
+
+  /// The Patient's OT note, shown in a "From your therapist" card; null
+  /// hides the card, as in the OT web app.
+  final Future<OtNote?> Function()? otNote;
 
   /// Where the header Back goes, read out.
   final String backLabel;
@@ -128,6 +140,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   Future<_Loaded?> _load() async {
+    // Started first so the cache read runs alongside the run's queries.
+    final note = _note();
     final runs = await widget.runs();
     final r = runs.where((r) => r.run.id == widget.runId).firstOrNull;
     if (r == null) return null;
@@ -141,7 +155,18 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             at: Offset(m.at.dx / area.width, m.at.dy / area.height),
           ),
       ],
+      note: await note,
     );
+  }
+
+  /// The OT note is extra: if it can't load, the run still shows, with the
+  /// card's empty state.
+  Future<OtNote?> _note() async {
+    try {
+      return await widget.otNote?.call();
+    } on Object {
+      return null;
+    }
   }
 
   void _onLoaded(_Loaded? loaded) {
@@ -293,6 +318,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             spacing: HandsSizes.summaryGap,
             children: [
               Expanded(child: _rise(3, _map(s, loaded.misses))),
+              if (widget.otNote != null) _rise(4, OtNoteCard(loaded.note)),
               _rise(4, _detail(s)),
               if (widget.onBackToPlan != null || widget.onGoAgain != null)
                 _rise(5, _buttons()),

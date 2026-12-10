@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../database.dart';
+import '../therapist/ot_note_card.dart';
 import '../theme.dart';
 import 'balloon_illustration.dart';
 import 'exercise_demo.dart';
@@ -129,6 +130,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
         builder: (_) => RunSummaryScreen(
           runs: database.runs,
           missLiftOffs: database.missLiftOffs,
+          otNote: () => cachedOtNote(database),
           runId: session.exerciseRun.id,
           // To My progress on a fresh hub.
           onBack: () => navigator.pushAndRemoveUntil(

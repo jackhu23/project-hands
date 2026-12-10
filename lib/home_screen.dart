@@ -13,6 +13,7 @@ import 'models.dart';
 import 'plan_rules.dart';
 import 'profile/profile_screen.dart';
 import 'theme.dart';
+import 'therapist/my_therapist_screen.dart';
 import 'todays_plan.dart';
 import 'widgets/line_icon.dart';
 
@@ -260,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   onTherapist: () => _open(
                     context,
-                    () => const _PlaceholderPage('My therapist'),
+                    () => MyTherapistScreen(database: database),
                   ),
                   // Compiled out of release builds, so a Patient can't wipe
                   // their history.
@@ -673,18 +674,6 @@ class _TherapistButton extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     ),
-  );
-}
-
-/// An empty page until the Patient profile and My therapist pages land.
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title, style: HandsText.sectionTitle)),
   );
 }
 
