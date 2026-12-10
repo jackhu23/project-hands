@@ -168,11 +168,11 @@ insert into public.next_appointments (patient_id, starts_at)
 values ('P-001', '2026-12-17 10:30 America/Chicago');
 
 -- Exercise Runs, one row each; the Sessions, Trials and Actions below come from it.
--- A run has `pops` popped Trials out of `n`, with `misses` Misses and `overlaps`
+-- A run has `pops` popped Trials out of `n`, with `misses` Misses and `overlapping`
 -- Overlapping Touches spread over its Trials, and lasts `seconds`.
 create temporary table demo_runs (
   patient_id text, started_at timestamptz, level int, n int, pops int,
-  misses int, overlaps int, outcome text, seconds int
+  misses int, overlapping int, outcome text, seconds int
 );
 
 -- Evelyn's 11 runs (03-data-and-api.md section 8).
@@ -262,7 +262,7 @@ cross join lateral (
     select 1 as ord, j, 'miss' as outcome from generate_series(1, r.misses) j
       where (j - 1) % r.pops + 1 = t.number
     union all
-    select 2, j, 'overlappingTouch' from generate_series(1, r.overlaps) j
+    select 2, j, 'overlappingTouch' from generate_series(1, r.overlapping) j
       where (j - 1) % r.pops + 1 = t.number
     union all
     select 3, 1, 'pop'
