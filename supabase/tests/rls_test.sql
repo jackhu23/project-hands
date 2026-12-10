@@ -67,6 +67,9 @@ returns jsonb language sql as $$
     'pauses', 1, 'actions', 1, 'touch_samples', 1, 'patient_last_active', 1);
 $$;
 
+-- New functions give PUBLIC no EXECUTE (migration), so grant the helpers.
+grant execute on all functions in schema rls_test to anon, authenticated;
+
 -- Two OTs in one Clinic, each with one Patient and one paired tablet. Every
 -- Patient has one row in every table.
 insert into auth.users (id) values
