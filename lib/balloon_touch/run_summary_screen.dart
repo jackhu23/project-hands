@@ -153,8 +153,18 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             at: Offset(m.at.dx / area.width, m.at.dy / area.height),
           ),
       ],
-      note: await widget.otNote?.call(),
+      note: await _note(),
     );
+  }
+
+  /// The OT note is extra: if it can't load, the run still shows, with the
+  /// card's empty state.
+  Future<OtNote?> _note() async {
+    try {
+      return await widget.otNote?.call();
+    } on Object {
+      return null;
+    }
   }
 
   void _onLoaded(_Loaded? loaded) {

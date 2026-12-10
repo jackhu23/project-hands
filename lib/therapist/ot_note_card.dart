@@ -10,6 +10,9 @@ import '../widgets/line_icon.dart';
 Future<OtNote?> cachedOtNote(HandsDatabase database) async =>
     (await database.cachedPatientState())?.otNote;
 
+/// Tallest the small card gets before its text scrolls.
+const _maxSmallH = 120.0;
+
 /// The pink "FROM YOUR THERAPIST" card. [large] is My therapist's version,
 /// which also says who the empty state's notes will come from.
 class OtNoteCard extends StatelessWidget {
@@ -23,6 +26,10 @@ class OtNoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The OT clearing the note saves blank text.
+    final note = this.note == null || this.note!.text.trim().isEmpty
+        ? null
+        : this.note;
     final style = large
         ? HandsText.note.copyWith(fontSize: 24, height: 1.45)
         : HandsText.note;
@@ -42,30 +49,40 @@ class OtNoteCard extends StatelessWidget {
         children: [
           lineIcon(noteIcon, HandsColors.red, HandsSizes.noteIcon),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text('FROM YOUR THERAPIST', style: HandsText.noteLabel),
-                Text(
-                  note?.text ?? 'No note from your therapist yet',
-                  style: style,
-                ),
-                if (note case final n?)
+            // A 280-character note scrolls rather than overflowing.
+            child: _scrolls(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text('FROM YOUR THERAPIST', style: HandsText.noteLabel),
                   Text(
-                    'Updated ${DateFormat('MMM d').format(n.updatedAt)}',
-                    style: HandsText.noteLabel.copyWith(letterSpacing: 0),
-                  )
-                else if (large && first.isNotEmpty)
-                  Text(
-                    'Notes from $first will show here.',
-                    style: HandsText.note.copyWith(fontSize: 16),
+                    note?.text ?? 'No note from your therapist yet',
+                    style: style,
                   ),
-              ],
+                  if (note case final n?)
+                    Text(
+                      'Updated ${DateFormat('MMM d').format(n.updatedAt)}',
+                      style: HandsText.noteLabel.copyWith(letterSpacing: 0),
+                    )
+                  else if (large && first.isNotEmpty)
+                    Text(
+                      'Notes from $first will show here.',
+                      style: HandsText.note.copyWith(fontSize: 16),
+                    ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _scrolls(Widget child) => large
+      ? SingleChildScrollView(child: child)
+      : ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: _maxSmallH),
+          child: SingleChildScrollView(child: child),
+        );
 }

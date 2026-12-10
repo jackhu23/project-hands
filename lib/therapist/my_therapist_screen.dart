@@ -45,7 +45,27 @@ class _MyTherapistScreenState extends State<MyTherapistScreen> {
     future: _state,
     builder: (context, snapshot) {
       final state = snapshot.data;
-      if (state == null) return const Scaffold();
+      if (state == null) {
+        // Still loading, or nothing cached or unreadable: keep Back.
+        final failed = snapshot.connectionState == ConnectionState.done;
+        return Scaffold(
+          body: Column(
+            children: [
+              const GradientHeader(
+                eyebrow: 'MY THERAPIST',
+                title: 'Your therapist',
+                backLabel: 'Back to home',
+              ),
+              if (failed)
+                Expanded(
+                  child: Center(
+                    child: Text("Couldn't load this", style: HandsText.body),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
       final ot = state.ot;
       final upcoming = switch (state.nextAppointment) {
         final at? when !at.isBefore(widget.clock()) => at,
@@ -107,7 +127,10 @@ class _OtCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = ot.fullName.trim().isEmpty ? '' : ot.fullName.trim()[0];
+    final names = ot.fullName.trim().split(RegExp(r'\s+'));
+    final initials = names.first.isEmpty
+        ? ''
+        : names.first[0] + (names.length > 1 ? names.last[0] : '');
     final fallback = Container(
       width: _photoSize,
       height: _photoSize,
@@ -152,7 +175,10 @@ class _OtCard extends StatelessWidget {
                       ),
                     ),
                     _fit(
-                      '${ot.credentials} · Occupational therapist',
+                      [
+                        if (ot.credentials.isNotEmpty) ot.credentials,
+                        'Occupational therapist',
+                      ].join(' · '),
                       HandsText.body.copyWith(color: HandsColors.inkMuted),
                     ),
                   ],
@@ -160,26 +186,34 @@ class _OtCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: HandsSizes.gap),
-          Row(
-            spacing: HandsSizes.gapXS,
-            children: [
-              lineIcon(_buildingIcon, HandsColors.red, 26),
-              Expanded(
-                child: _fit(
-                  ot.clinic,
-                  HandsText.body.copyWith(fontWeight: FontWeight.w800),
+          if (ot.clinic.isNotEmpty) ...[
+            const SizedBox(height: HandsSizes.gap),
+            Row(
+              spacing: HandsSizes.gapXS,
+              children: [
+                lineIcon(_buildingIcon, HandsColors.red, 26),
+                Expanded(
+                  child: _fit(
+                    ot.clinic,
+                    HandsText.body.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const Divider(height: HandsSizes.gap * 2, color: HandsColors.border),
-          Text('CONTACT', style: HandsText.eyebrow),
-          const SizedBox(height: HandsSizes.gapS),
-          // Plain text on purpose: the tablet can't call or write.
-          _contact(_phoneIcon, ot.phone, 30),
-          const SizedBox(height: HandsSizes.gapS),
-          _contact(_mailIcon, ot.email, 24),
+              ],
+            ),
+          ],
+          if (ot.phone.isNotEmpty || ot.email.isNotEmpty) ...[
+            const Divider(
+              height: HandsSizes.gap * 2,
+              color: HandsColors.border,
+            ),
+            Text('CONTACT', style: HandsText.eyebrow),
+            const SizedBox(height: HandsSizes.gapS),
+            // Plain text on purpose: the tablet can't call or write.
+            if (ot.phone.isNotEmpty) _contact(_phoneIcon, ot.phone, 30),
+            if (ot.phone.isNotEmpty && ot.email.isNotEmpty)
+              const SizedBox(height: HandsSizes.gapS),
+            if (ot.email.isNotEmpty) _contact(_mailIcon, ot.email, 24),
+          ],
           const Spacer(),
           Text(
             'To change an appointment, please call the clinic.',
@@ -273,12 +307,12 @@ class _AppointmentCard extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      DateFormat('EEEE, MMM d').format(at),
+                      DateFormat('EEEE, MMM d').format(at.toLocal()),
                       style: HandsText.heroTitle.copyWith(fontSize: 42),
                     ),
                   ),
                   Text(
-                    DateFormat('h:mm a').format(at),
+                    DateFormat('h:mm a').format(at.toLocal()),
                     style: HandsText.bannerMeta.copyWith(
                       fontSize: 26,
                       fontWeight: FontWeight.w800,

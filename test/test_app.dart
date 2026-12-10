@@ -85,6 +85,22 @@ Future<String> pairTablet(HandsDatabase db, {bool plan = true}) async {
   return s.profile.patientId;
 }
 
+/// An OT note at the 280-character limit the cloud schema allows.
+final longNote = List.filled(28, 'Keep it up!').join(' ').substring(0, 280);
+
+/// Replaces the cached OT note on [db], leaving the rest as paired.
+Future<void> cacheOtNote(HandsDatabase db, OtNote? note) async {
+  final s = evelynState();
+  await db.cachePatientState((
+    profile: s.profile,
+    paired: s.paired,
+    planHistory: s.planHistory,
+    otNote: note,
+    nextAppointment: s.nextAppointment,
+    ot: s.ot,
+  ));
+}
+
 /// Launches the app as `main` does, on [database] or a fresh in-memory one,
 /// on a landscape tablet of [size] logical pixels. The Patient has no Plan
 /// unless [plan] is true.

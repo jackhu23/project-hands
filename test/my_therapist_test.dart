@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:hands/database.dart';
 import 'package:hands/models.dart';
 import 'package:hands/theme.dart';
@@ -113,7 +114,97 @@ void main() {
     expect(find.textContaining('Updated'), findsNothing);
   });
 
+  testWidgets('a blank note counts as no note', (tester) async {
+    await pumpTherapist(
+      tester,
+      change: edit(note: (text: ' \n', updatedAt: DateTime(2026, 12, 5))),
+    );
+
+    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.textContaining('Updated'), findsNothing);
+  });
+
+  testWidgets('an appointment saved in UTC shows in local time', (
+    tester,
+  ) async {
+    final at = DateTime.utc(2026, 12, 17, 16, 30);
+    await pumpTherapist(tester, change: edit(appointment: at));
+
+    final local = at.toLocal();
+    expect(find.text(DateFormat('EEEE, MMM d').format(local)), findsOneWidget);
+    expect(find.text(DateFormat('h:mm a').format(local)), findsOneWidget);
+  });
+
+  testWidgets('skips contact rows and credentials the OT left empty', (
+    tester,
+  ) async {
+    await pumpTherapist(
+      tester,
+      change: (s) => (
+        profile: s.profile,
+        paired: s.paired,
+        planHistory: s.planHistory,
+        otNote: s.otNote,
+        nextAppointment: s.nextAppointment,
+        ot: OtDetails(
+          fullName: 'Dana Whitfield',
+          credentials: '',
+          phone: '',
+          email: '',
+          clinic: '',
+        ),
+      ),
+    );
+
+    expect(find.text('Occupational therapist'), findsOneWidget);
+    expect(find.text('CONTACT'), findsNothing);
+    expect(find.text('DW'), findsOneWidget);
+  });
+
+  testWidgets('a cache that fails to load still shows the header and Back', (
+    tester,
+  ) async {
+    final db = _BrokenDatabase();
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: handsTheme,
+        home: MyTherapistScreen(database: db),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('MY THERAPIST'), findsOneWidget);
+    expect(find.byTooltip('Back to home'), findsOneWidget);
+    expect(find.text("Couldn't load this"), findsOneWidget);
+  });
+
+  testWidgets('fits every tablet size with a 280-character note', (
+    tester,
+  ) async {
+    await expectFitsTablets(
+      tester,
+      () => pumpTherapist(
+        tester,
+        change: edit(
+          note: (text: longNote, updatedAt: DateTime(2026, 12, 5)),
+          appointment: DateTime(2026, 12, 17, 10, 30),
+        ),
+      ),
+    );
+  });
+
   testWidgets('fits every tablet size', (tester) async {
     await expectFitsTablets(tester, () => pumpTherapist(tester));
   });
+}
+
+/// A database whose cache can't be read.
+class _BrokenDatabase extends HandsDatabase {
+  _BrokenDatabase() : super(NativeDatabase.memory());
+
+  @override
+  Future<PatientState?> cachedPatientState() =>
+      Future.error(StateError('unreadable'));
 }

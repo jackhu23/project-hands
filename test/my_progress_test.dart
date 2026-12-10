@@ -275,6 +275,37 @@ void main() {
     expect(tester.getSize(find.bySemanticsLabel(RegExp('latest'))), first);
   });
 
+  testWidgets('My progress shows the empty note state without an OT note', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    await cacheOtNote(db, null);
+    await tapAndSettle(tester, find.text('Balloon Touch'));
+    await openProgress(tester);
+
+    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.textContaining('Updated'), findsNothing);
+  });
+
+  testWidgets('a blank OT note counts as no note', (tester) async {
+    final db = await pumpApp(tester);
+    await cacheOtNote(db, (text: '  ', updatedAt: DateTime(2026, 12, 5)));
+    await tapAndSettle(tester, find.text('Balloon Touch'));
+    await openProgress(tester);
+
+    expect(find.text('No note from your therapist yet'), findsOneWidget);
+    expect(find.textContaining('Updated'), findsNothing);
+  });
+
+  testWidgets('a long OT note fits every tablet size', (tester) async {
+    await expectFitsTablets(tester, () async {
+      final db = await pumpApp(tester);
+      await cacheOtNote(db, (text: longNote, updatedAt: DateTime(2026, 12, 5)));
+      await tapAndSettle(tester, find.text('Balloon Touch'));
+      await openProgress(tester);
+    });
+  });
+
   testWidgets('a history query that never completes shows skeletons, then '
       "Couldn't load this", (tester) async {
     final db = StuckDatabase();
