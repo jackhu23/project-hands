@@ -200,7 +200,9 @@ $$;
 do $$
 begin
   perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
-  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0), 'tablet 1 sees ' || rls_test.counts()::text;
+  -- P-901 has a second Plan version, saved by OT A above.
+  assert rls_test.counts() = rls_test.mine_only(setup_pins => 0)
+    || '{"plan_versions": 2, "plan_items": 2}', 'tablet 1 sees ' || rls_test.counts()::text;
   assert rls_test.affected($q$select 1 from public.ots where id = 'bbbbbbbb-0000-0000-0000-000000000011'$q$) = 0,
     'tablet 1 reads OT B';
   reset role;
