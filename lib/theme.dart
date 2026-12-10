@@ -291,6 +291,8 @@ abstract final class HandsSizes {
   // OT web app (designed at 1440 wide, holds up at 1280)
   static const webCardMaxW = 440.0; // Sign in card
   static const webCardPad = 40.0;
+  static const webCardShadowBlur = 60.0;
+  static const webCardShadowDy = 20.0;
   static const webLogoTop = 56.0;
   static const webLogoH = 44.0;
   static const webInputH = 48.0;

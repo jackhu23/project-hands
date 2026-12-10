@@ -100,7 +100,11 @@ class _SignInScreenState extends State<SignInScreen> {
           child: LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                // Fills the page, so the gradient does too.
+                constraints: BoxConstraints(
+                  minWidth: constraints.maxWidth,
+                  minHeight: constraints.maxHeight,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -141,8 +145,8 @@ class _SignInScreenState extends State<SignInScreen> {
       boxShadow: const [
         BoxShadow(
           color: HandsColors.shadowStrong,
-          blurRadius: HandsSizes.shadowBlur,
-          offset: Offset(0, HandsSizes.shadowDy),
+          blurRadius: HandsSizes.webCardShadowBlur,
+          offset: Offset(0, HandsSizes.webCardShadowDy),
         ),
       ],
     ),
