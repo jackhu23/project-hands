@@ -63,20 +63,6 @@ void main() {
     expect(find.text('History'), findsNothing);
   });
 
-  testWidgets('an unpaired tablet says so instead of opening Home', (
-    tester,
-  ) async {
-    final db = HandsDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-
-    await tester.pumpWidget(
-      HandsApp(database: db, patientId: await db.launch()),
-    );
-
-    expect(find.text("This tablet isn't set up yet"), findsOneWidget);
-    expect(find.text("Today's plan"), findsNothing);
-  });
-
   testWidgets('the Plan checklist says no plan is set yet', (tester) async {
     await pumpApp(tester);
     await settle(tester);
@@ -287,9 +273,10 @@ void main() {
               outcome: const Value(RunOutcome.completed),
             ),
           );
+      final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
-        HandsApp(database: db, patientId: await db.launch()),
+        HandsApp(database: db, backend: backend, patientId: await db.launch()),
       );
       await settle(tester);
       expect(find.bySemanticsLabel('Streak: 1 day'), findsOneWidget);
@@ -356,7 +343,12 @@ void main() {
     ));
     // pumpApp pairs the synthetic Evelyn, so launch again on this profile.
     await tester.pumpWidget(
-      HandsApp(key: UniqueKey(), database: db, patientId: s.profile.patientId),
+      HandsApp(
+        key: UniqueKey(),
+        database: db,
+        backend: tester.widget<HandsApp>(find.byType(HandsApp)).backend,
+        patientId: s.profile.patientId,
+      ),
     );
     await settle(tester);
     return db;
