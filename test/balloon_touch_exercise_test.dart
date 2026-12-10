@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/balloon_touch/balloon_illustration.dart';
+import 'package:hands/balloon_touch/coastal_journey.dart';
 import 'package:hands/balloon_touch/exercise_demo.dart';
 import 'package:hands/balloon_touch/exercise_screen.dart';
 import 'package:hands/balloon_touch/session.dart';
+import 'package:hands/balloon_touch/pop_sound.dart';
 import 'package:hands/theme.dart';
 
 import 'tablet_sizes.dart';
@@ -79,15 +81,14 @@ Future<void> touchWith(
   await settle(tester);
 }
 
-/// The run's progress pill bar.
-double runProgress(WidgetTester tester) => tester
-    .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
-    .widthFactor!;
+ExerciseRun currentRun(WidgetTester tester) => tester
+    .widget<ExerciseScreen>(find.byType(ExerciseScreen))
+    .session
+    .exerciseRun;
 
 /// The play area the balloons are placed in.
-Rect playArea(WidgetTester tester) => tester.getRect(
-  find.ancestor(of: balloon, matching: find.byType(DecoratedBox)).first,
-);
+Rect playArea(WidgetTester tester) =>
+    tester.getRect(find.byKey(const ValueKey('coastal-play-area')));
 
 /// The first Miss marker's painting.
 RenderObject markerPaint(WidgetTester tester) => tester.renderObject(
@@ -100,14 +101,114 @@ RenderObject markerPaint(WidgetTester tester) => tester.renderObject(
 Animation<double>? motion(WidgetTester tester) =>
     tester.widget<BalloonIllustration>(find.byType(BalloonIllustration)).motion;
 
+class CountingPopSound implements PopSound {
+  int plays = 0;
+  int arrivals = 0;
+  bool stored = true;
+  bool failPlayback = false;
+  @override
+  Future<bool> prepare(String patientId) async => stored;
+  @override
+  Future<void> setEnabled(String patientId, bool enabled) async {
+    stored = enabled;
+  }
+
+  @override
+  Future<void> play() async {
+    plays++;
+    if (failPlayback) throw StateError('audio failed');
+  }
+
+  @override
+  Future<void> playCompletion() async {
+    arrivals++;
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
 void main() {
+  testWidgets(
+    'sound plays once per pop, can be muted, and failures do not stop play',
+    (tester) async {
+      await pumpApp(tester);
+      final sound = CountingPopSound();
+      popSoundFactory = () => sound;
+      await tester.tap(find.text('Balloon Touch'));
+      await settle(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('More balloons'));
+      }
+      await tester.tap(find.text('Start'));
+      await settle(tester);
+      await touch(tester, offBody(tester));
+      expect(sound.plays, 0);
+      await touch(tester, bodyCenter(tester));
+      expect(sound.plays, 1);
+      await tester.tap(find.byTooltip('Mute pop sound'));
+      await tester.pump();
+      expect(sound.stored, false);
+      await touch(tester, bodyCenter(tester));
+      expect(sound.plays, 1);
+      await tester.tap(find.byTooltip('Enable pop sound'));
+      await tester.pump();
+      sound.failPlayback = true;
+      await touch(tester, bodyCenter(tester));
+      expect(sound.plays, 2);
+      expect(currentRun(tester).completedTrials, 3);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('arrival cue waits for the boat and respects mute', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final sound = CountingPopSound();
+    popSoundFactory = () => sound;
+    await tester.tap(find.text('Balloon Touch'));
+    await settle(tester);
+    await tester.tap(find.text('Start'));
+    await settle(tester);
+    await tester.tapAt(bodyCenter(tester));
+    await tester.pump();
+    expect(sound.plays, 1);
+    expect(sound.arrivals, 0);
+    await tester.pump(const Duration(milliseconds: 399));
+    expect(sound.arrivals, 0);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(sound.arrivals, 1);
+    await settle(tester);
+  });
+
+  testWidgets('a muted final pop plays neither note nor arrival', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final sound = CountingPopSound();
+    popSoundFactory = () => sound;
+    await tester.tap(find.text('Balloon Touch'));
+    await settle(tester);
+    await tester.tap(find.text('Start'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Mute pop sound'));
+    await tester.pump();
+    await tester.tapAt(bodyCenter(tester));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 401));
+    expect(sound.plays, 0);
+    expect(sound.arrivals, 0);
+    await settle(tester);
+  });
+
   testWidgets('Start opens the run on the branded stage with one balloon', (
     tester,
   ) async {
     await startRun(tester);
 
     expect(find.bySemanticsLabel('Carle Health'), findsOneWidget);
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Pause'), findsOneWidget);
     // One Pause button, and no Home or Finish to end a run by accident.
     for (final tooltip in ['Home', 'Finish']) {
@@ -116,14 +217,16 @@ void main() {
     expect(find.text('H.A.N.D.S'), findsNothing);
     expect(find.byTooltip('Settings'), findsNothing);
     expect(balloon, findsOneWidget);
-    expect(runProgress(tester), 0);
+    expect(find.bySemanticsLabel('0 of 3 balloons completed'), findsOneWidget);
 
-    // Inset 24 px at the sides and bottom, under the 104 px top band.
-    expect(playArea(tester), const Rect.fromLTRB(24, 104, 1256, 776));
-    final stage = tester.widget<DecoratedBox>(
-      find.ancestor(of: balloon, matching: find.byType(DecoratedBox)).first,
-    );
-    expect((stage.decoration as BoxDecoration).gradient, HandsGradients.stage);
+    final scene = tester.getRect(find.byType(CoastalExerciseBackdrop));
+    final area = playArea(tester);
+    expect(scene.left, area.left);
+    expect(scene.right, area.right);
+    expect(scene.top, area.top);
+    expect(area.height, closeTo(scene.height * .80, .01));
+    expect(scene.bottom, 800 - HandsSizes.stageInset);
+    expect(area.height, greaterThan(400), reason: 'room remains for reaching');
   });
 
   testWidgets('every balloon of a run appears inside the play area', (
@@ -152,7 +255,7 @@ void main() {
     expect(tester.getCenter(burst), sameSpot(c));
     expect(tester.getSize(burst), const Size.square(210));
     expect(balloon, findsNothing);
-    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 1150));
     expect(balloon, findsNothing);
@@ -183,7 +286,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 30));
     await tester.pump();
     expect(marker, findsNothing);
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('quick Misses each keep their own marker', (tester) async {
@@ -236,48 +339,81 @@ void main() {
     expect(marker, findsNothing);
   });
 
-  group('Miss chip', () {
-    Future<void> miss(WidgetTester tester) async {
-      await tester.tapAt(offBody(tester));
+  group('full coastal exercise', () {
+    final boat = find.image(const AssetImage(CoastalJourney.boatAsset));
+
+    testWidgets(
+      'a real Pop advances the boat while a Miss leaves it in place',
+      (tester) async {
+        await startRun(tester);
+        final start = tester.getTopLeft(boat).dx;
+        await touch(tester, offBody(tester));
+        expect(tester.getTopLeft(boat).dx, start);
+        await tester.tapAt(bodyCenter(tester));
+        await tester.pump();
+        expect(currentRun(tester).completedTrials, 1);
+        expect(tester.getTopLeft(boat).dx, closeTo(start, 0.01));
+        await tester.pump(const Duration(milliseconds: 200));
+        final halfway = tester.getTopLeft(boat).dx;
+        expect(halfway, greaterThan(start));
+        await tester.pump(const Duration(milliseconds: 200));
+        final arrived = tester.getTopLeft(boat).dx;
+        expect(arrived, greaterThan(halfway));
+        await settle(tester);
+        await touch(tester, offBody(tester));
+        expect(currentRun(tester).completedTrials, 1);
+        expect(tester.getTopLeft(boat).dx, arrived);
+      },
+    );
+
+    testWidgets('the final step arrives before the run opens its summary', (
+      tester,
+    ) async {
+      await startRun(tester, balloons: 1);
+      final start = tester.getTopLeft(boat).dx;
+      await tester.tapAt(bodyCenter(tester));
       await tester.pump();
-    }
+      expect(currentRun(tester).completedTrials, 1);
+      await tester.pump(const Duration(milliseconds: 200));
+      final halfway = tester.getTopLeft(boat).dx;
+      await tester.pump(const Duration(milliseconds: 200));
+      final arrived = tester.getTopLeft(boat).dx;
+      expect(halfway, greaterThan(start));
+      expect(arrived, greaterThan(halfway));
+      expect(find.byType(ExerciseScreen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 99));
+      expect(tester.getTopLeft(boat).dx, arrived);
+      await settle(tester);
+      expect(find.text('JOURNEY COMPLETE'), findsOneWidget);
+    });
 
-    /// The chip's count, as drawn: its scale and colour.
-    ({double scale, Color? color}) number(WidgetTester tester, String n) {
-      final text = find.text(n);
-      final transforms = find.ancestor(
-        of: text,
-        matching: find.byType(Transform),
-      );
-      return (
-        scale: transforms.evaluate().isEmpty
-            ? 1.0
-            : tester.widget<Transform>(transforms.first).transform.entry(0, 0),
-        color: tester.widget<Text>(text).style?.color,
-      );
-    }
-
-    testWidgets("counts the run's Misses right of the progress pill", (
+    testWidgets('Misses stay recorded with markers and no numerical feedback', (
       tester,
     ) async {
       await startRun(tester);
-      expect(find.text('0'), findsOneWidget);
-      expect(find.text('misses'), findsOneWidget);
-      final pill = tester.getRect(find.text('0 of 3'));
-      final chip = tester.getRect(find.text('misses'));
-      expect(chip.left, greaterThan(pill.right));
-      expect(chip.center.dy, closeTo(pill.center.dy, 1));
-
-      await miss(tester);
-      expect(find.text('1'), findsOneWidget);
-      expect(find.text('miss'), findsOneWidget);
-      await miss(tester);
-      expect(find.text('2'), findsOneWidget);
-      expect(find.text('misses'), findsOneWidget);
-      expect(find.bySemanticsLabel('2 misses'), findsOneWidget);
+      tester.takeAnnouncements();
+      final off = offBody(tester);
+      await tester.tapAt(off);
+      await tester.pump();
+      expect(find.byType(MissMarker), findsOneWidget);
+      expect(tester.getCenter(find.byType(MissMarker)), sameSpot(off));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tapAt(off);
+      await tester.pump();
+      expect(currentRun(tester).misses, 2);
+      expect(currentRun(tester).completedTrials, 0);
+      expect(find.byType(MissMarker), findsNWidgets(2));
+      expect(find.text('miss'), findsNothing);
+      expect(find.text('misses'), findsNothing);
+      expect(find.bySemanticsLabel(RegExp(r'^\d+ misses?$')), findsNothing);
+      expect(find.text('0 of 3 balloons'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeAnnouncements(), isEmpty);
     });
 
-    testWidgets("a Pop and an Overlapping Touch don't count", (tester) async {
+    testWidgets('a Pop and an Overlapping Touch do not add recorded Misses', (
+      tester,
+    ) async {
       await startRun(tester);
       final first = await tester.startGesture(offBody(tester), pointer: 1);
       final second = await tester.startGesture(bodyCenter(tester), pointer: 2);
@@ -285,102 +421,68 @@ void main() {
       await tester.pump();
       await first.up();
       await tester.pump();
-      expect(find.text('1'), findsOneWidget, reason: 'the first was a Miss');
+      expect(currentRun(tester).misses, 1);
       await touch(tester, bodyCenter(tester));
-      expect(find.text('1'), findsOneWidget);
+      expect(currentRun(tester).misses, 1);
+      expect(currentRun(tester).completedTrials, 1);
     });
 
-    testWidgets('the count survives Pause and Resume', (tester) async {
+    testWidgets('recorded Misses and progress survive Pause and Resume', (
+      tester,
+    ) async {
       await startRun(tester);
-      await miss(tester);
+      await touch(tester, offBody(tester));
+      await touch(tester, bodyCenter(tester));
+      final boatPosition = tester.getTopLeft(boat);
       await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
       await settle(tester);
       await tester.tap(find.text('Keep going'));
       await settle(tester);
-      expect(find.text('1'), findsOneWidget);
-      expect(find.text('miss'), findsOneWidget);
-    });
-
-    testWidgets('each Miss bumps the number from coral to ink', (tester) async {
-      await startRun(tester);
-      expect(number(tester, '0').scale, 1);
-      await miss(tester);
-      expect(number(tester, '1').scale, closeTo(1.45, 0.01));
-      expect(number(tester, '1').color, HandsColors.coral);
-      await tester.pump(const Duration(milliseconds: 200));
-      await miss(tester);
-      expect(number(tester, '2').scale, closeTo(1.45, 0.01), reason: 'again');
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(number(tester, '2').scale, 1);
-      expect(number(tester, '2').color, HandsColors.ink);
-    });
-
-    testWidgets('no bump under reduce motion', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await startRun(tester);
-      await miss(tester);
-      expect(number(tester, '1').scale, 1);
-      expect(number(tester, '1').color, HandsColors.ink);
-    });
-
-    testWidgets('announces the count 1.2 s after the last Miss', (
-      tester,
-    ) async {
-      await startRun(tester);
-      tester.takeAnnouncements();
-      await miss(tester);
-      await tester.pump(const Duration(milliseconds: 800));
-      await miss(tester);
-      await tester.pump(const Duration(milliseconds: 1100));
-      expect(tester.takeAnnouncements(), isEmpty);
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(tester.takeAnnouncements().map((a) => a.message), ['2 misses']);
-    });
-
-    testWidgets('drops below the progress pill at the smallest tablet', (
-      tester,
-    ) async {
-      await startRun(tester);
-      tester.view.physicalSize = const Size(1024, 768);
-      await tester.pump();
-      final pill = tester.getRect(find.text('0 of 3'));
-      final chip = tester.getRect(find.text('misses'));
-      expect(chip.top, greaterThan(pill.bottom));
-      expect(tester.takeException(), isNull);
-      // Neither is squeezed, and the controls keep their size.
+      expect(currentRun(tester).misses, 1);
+      expect(tester.getTopLeft(boat), boatPosition);
+      expect(find.text('1 of 3 balloons'), findsOneWidget);
       expect(
-        tester
-            .getSize(
-              find
-                  .ancestor(
-                    of: find.text('0 of 3'),
-                    matching: find.byType(Container),
-                  )
-                  .first,
-            )
-            .width,
-        greaterThanOrEqualTo(HandsSizes.runPillMinW),
+        find.bySemanticsLabel('1 of 3 balloons completed'),
+        findsOneWidget,
       );
-      expect(
-        tester.getSize(find.widgetWithText(FilledButton, 'Pause')).height,
-        HandsSizes.runPillH,
-      );
+      expect(find.text('miss'), findsNothing);
     });
 
-    testWidgets('a touch a pause cuts off counts but bumps nothing', (
+    testWidgets('touching the journey artwork records no Action', (
       tester,
     ) async {
       await startRun(tester);
-      final held = await tester.startGesture(offBody(tester));
-      await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+      final sea = tester.getRect(find.byType(CoastalExerciseBackdrop));
+      await tester.tapAt(Offset(sea.left + 10, sea.bottom - 10));
       await tester.pump();
-      expect(find.text('1'), findsOneWidget);
-      expect(number(tester, '1').scale, 1);
-      await held.up();
+      expect(
+        currentRun(tester).trials.expand((trial) => trial.actions),
+        isEmpty,
+      );
+      expect(find.byType(MissMarker), findsNothing);
+      expect(find.text('0 of 3 balloons'), findsOneWidget);
+    });
+
+    testWidgets('the sky and sea fit and Pause remains usable on tablets', (
+      tester,
+    ) async {
+      await startRun(tester, balloons: 30);
+      for (final size in tabletSizes) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        final scene = tester.getRect(find.byType(CoastalExerciseBackdrop));
+        final sky = playArea(tester);
+        expect(scene.left, HandsSizes.stageInset);
+        expect(scene.right, size.width - HandsSizes.stageInset);
+        expect(sky.height, closeTo(scene.height * .80, .01));
+        final pause = tester.getRect(
+          find.widgetWithText(FilledButton, 'Pause'),
+        );
+        expect(pause.height, greaterThanOrEqualTo(HandsSizes.minTouch));
+        expect(pause.bottom, lessThanOrEqualTo(scene.top));
+        expect(find.text('0 of 30 balloons'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'at $size');
+      }
     });
   });
 
@@ -410,7 +512,7 @@ void main() {
     await tester.pump();
     expect(find.byType(MissMarker), findsNothing);
     await settle(tester);
-    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
     expect(balloon, findsOneWidget);
   });
 
@@ -444,10 +546,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
       // The string, under the knot.
       await touch(tester, knot(tester) + const Offset(0, 16));
-      expect(find.text('0 of 3'), findsOneWidget, reason: '#$i');
+      expect(find.text('0 of 3 balloons'), findsOneWidget, reason: '#$i');
     }
     await touch(tester, bodyCenter(tester));
-    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('the float stops under reduce motion', (tester) async {
@@ -511,8 +613,8 @@ void main() {
 
     await touch(tester, first);
 
-    expect(find.text('1 of 3'), findsOneWidget);
-    expect(runProgress(tester), closeTo(1 / 3, 1e-9));
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 of 3 balloons completed'), findsOneWidget);
     expect(balloon, findsOneWidget);
     expect(bodyCenter(tester), isNot(first));
   });
@@ -524,32 +626,32 @@ void main() {
       bodyCenter(tester),
       bodyCenter(tester) + const Offset(20, 30),
     );
-    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('starting off the body does not pop', (tester) async {
     await startRun(tester);
     await touch(tester, offBody(tester), bodyCenter(tester));
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('starting outside the balloon does not pop', (tester) async {
     await startRun(tester);
     final outside = tester.getTopLeft(balloon) - const Offset(10, 10);
     await touch(tester, outside, bodyCenter(tester));
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('ending off the body does not pop', (tester) async {
     await startRun(tester);
     await touch(tester, bodyCenter(tester), offBody(tester));
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('starting on the knot does not pop', (tester) async {
     await startRun(tester);
     await touch(tester, knot(tester), bodyCenter(tester));
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('a cancelled pointer does not pop', (tester) async {
@@ -557,7 +659,7 @@ void main() {
     final gesture = await tester.startGesture(bodyCenter(tester));
     await gesture.cancel();
     await settle(tester);
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('a second finger is ignored while the first is down', (
@@ -568,11 +670,11 @@ void main() {
     final second = await tester.startGesture(bodyCenter(tester), pointer: 2);
     await second.up();
     await tester.pump();
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
 
     await first.up();
     await settle(tester);
-    expect(find.text('1 of 3'), findsOneWidget);
+    expect(find.text('1 of 3 balloons'), findsOneWidget);
   });
 
   for (final (name, firstDown) in [
@@ -589,7 +691,7 @@ void main() {
       await startRun(tester);
       final first = await tester.startGesture(firstDown(tester), pointer: 1);
       await touchWith(tester, bodyCenter(tester), pointer: 2);
-      expect(find.text('0 of 3'), findsOneWidget);
+      expect(find.text('0 of 3 balloons'), findsOneWidget);
       await first.up();
     });
   }
@@ -598,7 +700,7 @@ void main() {
     testWidgets('a ${kind.name} pops the balloon too', (tester) async {
       await startRun(tester);
       await touchWith(tester, bodyCenter(tester), kind: kind);
-      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.text('1 of 3 balloons'), findsOneWidget);
     });
   }
 
@@ -610,7 +712,7 @@ void main() {
       kind: PointerDeviceKind.mouse,
       buttons: kSecondaryMouseButton,
     );
-    expect(find.text('0 of 3'), findsOneWidget);
+    expect(find.text('0 of 3 balloons'), findsOneWidget);
   });
 
   testWidgets('the balloon darkens only while pressed on the body', (
@@ -648,9 +750,7 @@ void main() {
       await tester.tap(find.text('Start'));
       await settle(tester);
 
-      final area = tester.getRect(
-        find.ancestor(of: balloon, matching: find.byType(DecoratedBox)).first,
-      );
+      final area = playArea(tester);
       // The body and knot, not the empty corners of the balloon's square.
       final c = bodyCenter(tester);
       // At the largest pulse, ×1.03.
@@ -664,7 +764,7 @@ void main() {
 
       await touch(tester, bodyCenter(tester));
       await settle(tester);
-      expect(find.text('RUN COMPLETE'), findsOneWidget);
+      expect(find.text('JOURNEY COMPLETE'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -763,7 +863,7 @@ void main() {
 
       expect(session.status, SessionStatus.stopped);
       expect(find.byType(ExerciseScreen), findsNothing);
-      expect(find.text('RUN STOPPED'), findsOneWidget);
+      expect(find.text('SESSION ENDED'), findsOneWidget);
     });
 
     testWidgets('Resume brings back the same balloon at the same spot', (
@@ -787,10 +887,10 @@ void main() {
 
       expect(find.text('Paused'), findsNothing);
       expect(bodyCenter(tester), sameSpot(spot));
-      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.text('1 of 3 balloons'), findsOneWidget);
       expect(tester.widget<FilledButton>(pauseButton).onPressed, isNotNull);
       await touch(tester, spot);
-      expect(find.text('2 of 3'), findsOneWidget);
+      expect(find.text('2 of 3 balloons'), findsOneWidget);
     });
 
     testWidgets('a hold from before a pause cannot pop after Resume', (
@@ -806,7 +906,7 @@ void main() {
       await hold.up();
       await settle(tester);
 
-      expect(find.text('0 of 3'), findsOneWidget);
+      expect(find.text('0 of 3 balloons'), findsOneWidget);
       expect(
         tester
             .widget<BalloonIllustration>(find.byType(BalloonIllustration))
@@ -814,7 +914,7 @@ void main() {
         isFalse,
       );
       await touch(tester, spot);
-      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.text('1 of 3 balloons'), findsOneWidget);
     });
 
     // Lifecycle changes must follow the order the platform reports them in.
@@ -960,7 +1060,7 @@ void main() {
       await startRun(tester);
       await pumpToScale(tester, 1.03);
       await touch(tester, rightEdge(tester, 68));
-      expect(find.text('1 of 3'), findsOneWidget);
+      expect(find.text('1 of 3 balloons'), findsOneWidget);
     });
 
     testWidgets('at 0.98 a touch just inside the unscaled reach misses', (
@@ -969,7 +1069,7 @@ void main() {
       await startRun(tester);
       await pumpToScale(tester, 0.98);
       await touch(tester, rightEdge(tester, 66.5));
-      expect(find.text('0 of 3'), findsOneWidget);
+      expect(find.text('0 of 3 balloons'), findsOneWidget);
     });
   });
 

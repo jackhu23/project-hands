@@ -13,6 +13,7 @@ import 'test_app.dart';
 /// The balloon pulses forever, so pumpAndSettle would never return.
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
+  await tester.pump(const Duration(seconds: 2));
   await tester.pump(const Duration(seconds: 1));
 }
 
@@ -50,9 +51,9 @@ Future<void> oneRun(
     await settle(tester);
   }
   await tapAndSettle(tester, find.bySemanticsLabel('Balloon'));
-  // Back from the Run summary lands on My progress.
-  await tester.binding.handlePopRoute();
-  await settle(tester);
+  // The detail report returns to My progress.
+  await tapAndSettle(tester, find.text('View session details'));
+  await tapAndSettle(tester, find.byTooltip('Back to my progress'));
   await tapAndSettle(tester, find.text('Practice'));
 }
 

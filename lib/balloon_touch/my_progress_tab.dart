@@ -82,6 +82,8 @@ class _MyProgressTabState extends State<MyProgressTab> {
                         MaterialPageRoute(
                           builder: (_) => AllRunsScreen(
                             runs: widget.database.runs,
+                            patientForSession: widget.database.patientForRun,
+                            loadPlanStreak: widget.database.currentPlanStreak,
                             missLiftOffs: widget.database.missLiftOffs,
                           ),
                         ),
@@ -245,6 +247,9 @@ class _MyProgressTabState extends State<MyProgressTab> {
                       runs: widget.database.runs,
                       missLiftOffs: widget.database.missLiftOffs,
                       runId: r.run.id,
+                      patientForSession: widget.database.patientForRun,
+                      loadPlanStreak: widget.database.currentPlanStreak,
+                      showPatientResult: true,
                       onBackToPlan: () =>
                           Navigator.of(context)
                               .popUntil((route) => route.isFirst),

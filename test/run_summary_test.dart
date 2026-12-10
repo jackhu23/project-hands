@@ -223,6 +223,92 @@ void main() {
     );
   });
 
+  testWidgets(
+    'patient result reads seven completed trials from the selected saved run',
+    (tester) async {
+      final db = await pumpApp(tester);
+      final id = await seedRun(db, [
+        for (var i = 0; i < 7; i++) seed(1, const Offset(400, 250), 600),
+      ], balloonCount: 7);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => RunSummaryScreen(
+              runs: db.runs,
+              missLiftOffs: db.missLiftOffs,
+              runId: id,
+              patientForSession: db.patientForRun,
+              showPatientResult: true,
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('7/7'), findsOneWidget);
+      expect(find.text('Patient: P-001'), findsOneWidget);
+      expect(find.text('JOURNEY COMPLETE'), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
+      expect(find.text('7 of 7'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a failed streak query does not hide the saved result', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    final id = await seedRun(db, [seed(1, const Offset(400, 250), 600)]);
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => RunSummaryScreen(
+            runs: db.runs,
+            missLiftOffs: db.missLiftOffs,
+            runId: id,
+            patientForSession: db.patientForRun,
+            showPatientResult: true,
+            loadPlanStreak: (_) async => throw StateError('streak unavailable'),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('1/1'), findsOneWidget);
+    expect(find.text('Unavailable'), findsOneWidget);
+    expect(find.text('View session details'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a stalled streak query times out and still shows the saved result',
+    (tester) async {
+      final db = await pumpApp(tester);
+      final id = await seedRun(db, [seed(1, const Offset(400, 250), 600)]);
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      final never = Completer<PatientPlanStreak?>();
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => RunSummaryScreen(
+              runs: db.runs,
+              missLiftOffs: db.missLiftOffs,
+              runId: id,
+              patientForSession: db.patientForRun,
+              showPatientResult: true,
+              loadPlanStreak: (_) => never.future,
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('1/1'), findsOneWidget);
+      expect(find.text('Unavailable'), findsOneWidget);
+    },
+  );
+
   group('ways in', () {
     testWidgets('finishing every balloon shows the summary, and Back never '
         'returns into the run', (tester) async {
@@ -234,6 +320,9 @@ void main() {
 
       expect(find.byType(RunSummaryScreen), findsOneWidget);
       expect(find.byType(ExerciseScreen), findsNothing);
+      expect(find.text('JOURNEY COMPLETE'), findsOneWidget);
+      expect(find.text('3/3'), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
       expect(find.text('RUN SUMMARY'), findsOneWidget);
       expect(find.text('Balloon Touch results'), findsOneWidget);
       expect(find.text('LEVEL 2'), findsOneWidget);
@@ -268,6 +357,9 @@ void main() {
       await popBalloon(tester);
       await endRun(tester);
 
+      expect(find.text('SESSION ENDED'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
       expect(find.text('RUN STOPPED'), findsOneWidget);
       expect(find.text('1 of 3'), findsOneWidget);
       expect(find.text('–'), findsNWidgets(2), reason: 'two bars not popped');
@@ -300,6 +392,7 @@ void main() {
       await tapAndSettle(tester, row);
 
       expect(find.byType(RunSummaryScreen), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
       expect(
         find.textContaining(RegExp(r'^27 Nov 2026 · 2:05\sPM$')),
         findsOneWidget,
@@ -337,6 +430,7 @@ void main() {
       await popBalloon(tester);
       await popBalloon(tester);
 
+      await tapAndSettle(tester, find.text('View session details'));
       await tapAndSettle(tester, find.text('Go again'));
 
       final next = tester
@@ -344,7 +438,7 @@ void main() {
           .session;
       expect(next, isNot(same(first)));
       expect(next.exerciseRun.difficultyLevel, 3);
-      expect(find.text('0 of 2'), findsOneWidget);
+      expect(find.text('0 of 2 balloons'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(find.text('Start'), findsOneWidget, reason: 'back on the hub');
@@ -354,7 +448,7 @@ void main() {
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
       await popBalloon(tester);
-      await tapAndSettle(tester, find.text("Back to today's plan"));
+      await tapAndSettle(tester, find.text("Back to my exercises"));
       expect(find.text("Today's plan"), findsOneWidget);
       expect(find.byType(RunSummaryScreen), findsNothing);
     });
@@ -365,6 +459,7 @@ void main() {
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
       await popBalloon(tester);
+      await tapAndSettle(tester, find.text('View session details'));
       await tapAndSettle(tester, find.byTooltip('Back to my progress'));
       expect(find.text('Accuracy over time'), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -601,26 +696,20 @@ void main() {
   });
 
   group('motion', () {
-    testWidgets('the entry motion plays only when arriving from a run', (
+    testWidgets('the result opens after the final burst and offers details', (
       tester,
     ) async {
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
       await tester.tap(balloon);
       await tester.pump();
-      // Past the burst and the route's own transition, into the entry.
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 100));
-      final growing = tester.getSize(bar(1)).height;
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.byType(PopBurst), findsOneWidget);
+      expect(find.text('JOURNEY COMPLETE'), findsNothing);
       await settle(tester);
-      expect(tester.getSize(bar(1)).height, greaterThan(growing));
-
-      final db = tester.widget<HandsApp>(find.byType(HandsApp)).database;
-      await openSummary(tester, await seedRun(db, threeTrials));
-      final still = tester.getSize(bar(1)).height;
-      await settle(tester);
-      expect(tester.getSize(bar(1)).height, still, reason: 'from My progress');
+      expect(find.text('JOURNEY COMPLETE'), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
+      expect(find.text('RUN COMPLETE'), findsOneWidget);
     });
 
     testWidgets('under reduce motion it shows at once', (tester) async {
@@ -633,9 +722,8 @@ void main() {
       await startRun(tester, balloons: 1);
       await tester.tap(balloon);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-      await tester.pump();
+      await settle(tester);
+      await tapAndSettle(tester, find.text('View session details'));
       final first = tester.getSize(bar(1)).height;
       await settle(tester);
       expect(tester.getSize(bar(1)).height, first);
