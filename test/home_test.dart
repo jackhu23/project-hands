@@ -1,14 +1,14 @@
-import 'package:drift/drift.dart' show Value;
-import 'package:drift/native.dart';
-
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
 
+import 'history_test.dart' show popBalloon, startRun, tapAndSettle;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -230,11 +230,79 @@ void main() {
         );
         expect(tester.getSize(target.first).height, greaterThanOrEqualTo(56));
       }
-      expect(
-        tester.getSize(find.text('1-day streak')).height,
-        lessThanOrEqualTo(60),
+      final badge = find.ancestor(
+        of: find.text('1-day streak'),
+        matching: find.byType(Container),
       );
+      expect(tester.getSize(badge.first).height, lessThanOrEqualTo(60));
       expect(tester.getTopLeft(find.text('Evelyn')).dx, greaterThan(0));
+    });
+
+    testWidgets('turns to fire when a finished run completes the day', (
+      tester,
+    ) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      // A one-balloon plan, so one real run finishes the day.
+      final state = evelynState();
+      await pumpApp(tester, db); // sets the tablet up; re-caches the default
+      await db.cachePatientState((
+        profile: state.profile,
+        paired: true,
+        planHistory: [
+          (
+            effectiveFrom: DateTime(2026, 10, 2, 9),
+            plan: Plan(
+              weekdays: {for (var d = 1; d <= 7; d++) d},
+              items: [
+                (
+                  exercise: 'Balloon Touch',
+                  difficultyLevel: 1,
+                  trials: 1,
+                  runs: 1,
+                ),
+              ],
+            ),
+          ),
+        ],
+        otNote: state.otNote,
+        ot: state.ot,
+        nextAppointment: state.nextAppointment,
+      ));
+      final now = DateTime.now();
+      final yesterday = DateTime(now.year, now.month, now.day - 1, 9);
+      await db
+          .into(db.exerciseRuns)
+          .insert(
+            ExerciseRunsCompanion.insert(
+              id: 'yesterday',
+              sessionId: 's',
+              exercise: 'Balloon Touch',
+              difficultyLevel: 1,
+              balloonCount: 1,
+              areaWidth: 1000,
+              areaHeight: 600,
+              startedAt: yesterday,
+              endedAt: Value(yesterday.add(const Duration(minutes: 2))),
+              outcome: const Value(RunOutcome.completed),
+            ),
+          );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        HandsApp(database: db, patientId: await db.launch()),
+      );
+      await settle(tester);
+      expect(find.bySemanticsLabel('Streak: 1 day'), findsOneWidget);
+
+      await startRun(tester);
+      await popBalloon(tester);
+      await tapAndSettle(tester, find.text("Back to today's plan"));
+
+      expect(find.text('2-day streak'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Streak: 2 days, up one today'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('fits every tablet size, in both variants', (tester) async {
