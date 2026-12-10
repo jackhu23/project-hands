@@ -5,6 +5,9 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/balloon_touch/session.dart';
 import 'package:hands/database.dart';
+import 'package:hands/models.dart';
+
+import 'test_app.dart';
 
 HandsDatabase openTestDatabase() {
   final db = HandsDatabase(NativeDatabase.memory());
@@ -21,19 +24,112 @@ Session playedSession(String patientId) {
   return session;
 }
 
+/// Checks [actual] holds everything in [expected], field by field, since
+/// records compare their lists by identity.
+void expectSameState(PatientState? actual, PatientState expected) {
+  expect(actual, isNotNull);
+  expect(actual!.profile, expected.profile);
+  expect(actual.paired, expected.paired);
+  expect(actual.planHistory, expected.planHistory);
+  expect(actual.otNote, expected.otNote);
+  expect(actual.nextAppointment, expected.nextAppointment);
+  expect(actual.ot, expected.ot);
+}
+
 void main() {
-  test('launch saves one temporary Patient and reuses it', () async {
+  test('what the OT sets is cached and read back', () async {
     final db = openTestDatabase();
 
-    final first = await db.launch();
-    expect(first, matches(RegExp(r'^[0-9a-f]{32}$')));
-    expect(await db.launch(), first);
+    await db.cachePatientState(evelynState());
+
+    expectSameState(await db.cachedPatientState(), evelynState());
+  });
+
+  test('a newer download replaces the cache, cleared parts included', () async {
+    final db = openTestDatabase();
+    await db.cachePatientState(evelynState());
+    final newer = (
+      profile: PatientProfile(
+        patientId: 'P-002',
+        fullName: 'Marcus Bell',
+        birthday: DateTime(1961, 7, 30),
+        startDate: DateTime(2026, 11, 18),
+      ),
+      paired: true,
+      planHistory: [
+        (
+          effectiveFrom: DateTime(2026, 12, 1),
+          plan: Plan(weekdays: {}, items: []),
+        ),
+      ],
+      otNote: null,
+      nextAppointment: null,
+      ot: evelynState().ot,
+    );
+
+    await db.cachePatientState(newer);
+
+    expectSameState(await db.cachedPatientState(), newer);
+  });
+
+  test('nothing is cached before Pairing', () async {
+    final db = openTestDatabase();
+
+    expect(await db.cachedPatientState(), isNull);
+  });
+
+  test('first launch with no Pairing creates no Patient', () async {
+    final db = openTestDatabase();
+
+    expect(await db.launch(), isNull);
+    expect(await db.select(db.patients).get(), isEmpty);
+  });
+
+  test('launch returns the paired Patient', () async {
+    final db = openTestDatabase();
+    await db.cachePatientState(evelynState());
+
+    expect(await db.launch(), 'P-001');
     expect(await db.select(db.patients).get(), hasLength(1));
+  });
+
+  test('a version 2 database keeps its runs on upgrade', () async {
+    final db = HandsDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          // The version 2 schema, as drift created it.
+          for (final sql in [
+            'CREATE TABLE "patients" ("id" TEXT NOT NULL, "created_at" TEXT NOT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "sessions" ("id" TEXT NOT NULL, "patient_id" TEXT NOT NULL REFERENCES patients (id), "started_at" TEXT NOT NULL, "ended_at" TEXT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "exercise_runs" ("id" TEXT NOT NULL, "session_id" TEXT NOT NULL REFERENCES sessions (id), "exercise" TEXT NOT NULL, "difficulty_level" INTEGER NOT NULL, "balloon_count" INTEGER NOT NULL, "area_width" REAL NOT NULL, "area_height" REAL NOT NULL, "started_at" TEXT NOT NULL, "ended_at" TEXT NULL, "outcome" TEXT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "trials" ("id" TEXT NOT NULL, "exercise_run_id" TEXT NOT NULL REFERENCES exercise_runs (id), "number" INTEGER NOT NULL, "center_x" REAL NOT NULL, "center_y" REAL NOT NULL, "body_width" REAL NOT NULL, "body_height" REAL NOT NULL, "zone" INTEGER NOT NULL, "presented_at" TEXT NOT NULL, "completed_at" TEXT NULL, "status" TEXT NOT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "pauses" ("exercise_run_id" TEXT NOT NULL REFERENCES exercise_runs (id), "number" INTEGER NOT NULL, "paused_at" TEXT NOT NULL, "resumed_at" TEXT NULL, PRIMARY KEY ("exercise_run_id", "number"))',
+            'CREATE TABLE "actions" ("id" TEXT NOT NULL, "trial_id" TEXT NOT NULL REFERENCES trials (id), "touchdown_at" TEXT NOT NULL, "lift_off_at" TEXT NOT NULL, "outcome" TEXT NOT NULL, PRIMARY KEY ("id"))',
+            'CREATE TABLE "touch_samples" ("action_id" TEXT NOT NULL REFERENCES actions (id), "sequence" INTEGER NOT NULL, "time" TEXT NOT NULL, "x" REAL NOT NULL, "y" REAL NOT NULL, "pressure" REAL NOT NULL, "kind" TEXT NOT NULL, PRIMARY KEY ("action_id", "sequence"))',
+            "INSERT INTO patients VALUES ('old', '2026-11-01T09:00:00.000')",
+            "INSERT INTO sessions VALUES ('s1', 'old', '2026-11-27T14:05:00.000', '2026-11-27T14:05:31.000')",
+            "INSERT INTO exercise_runs VALUES ('r1', 's1', 'Balloon Touch', 2, 1, 1000, 600, '2026-11-27T14:05:00.000', '2026-11-27T14:05:31.000', 'completed')",
+            "INSERT INTO trials VALUES ('t1', 'r1', 1, 500, 300, 80, 100, 2, '2026-11-27T14:05:01.000', '2026-11-27T14:05:02.000', 'completed')",
+            'PRAGMA user_version = 2',
+          ]) {
+            raw.execute(sql);
+          }
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    expect(await db.launch(), isNull);
+    final record = (await db.runs()).single;
+    expect(record.run.id, 'r1');
+    expect(record.trials.single.id, 't1');
+    await db.cachePatientState(evelynState());
+    expect(await db.cachedPatientState(), isNotNull);
   });
 
   test('saves the Session, its Exercise Run and its Trials', () async {
     final db = openTestDatabase();
-    final session = playedSession(await db.launch());
+    final session = playedSession(await pairTablet(db));
 
     await db.saveSession(session);
     session.stop();
@@ -74,7 +170,7 @@ void main() {
   test('saves the Difficulty Level and each Trial\'s Zone', () async {
     final db = openTestDatabase();
     final session = Session(
-      patientId: await db.launch(),
+      patientId: await pairTablet(db),
       balloonCount: 3,
       difficultyLevel: 3,
     )..presentNextTrial(const Size(1000, 800));
@@ -90,7 +186,7 @@ void main() {
 
   test('a run still open at launch is stopped at its last activity', () async {
     final db = openTestDatabase();
-    final session = playedSession(await db.launch());
+    final session = playedSession(await pairTablet(db));
     await db.saveSession(session);
     final lastActivity = session.exerciseRun.trials.last.presentedAt;
 
@@ -110,7 +206,7 @@ void main() {
 
   test('runs lists ended runs newest first', () async {
     final db = openTestDatabase();
-    final patient = await db.launch();
+    final patient = await pairTablet(db);
     final older = playedSession(patient)..stop();
     final open = playedSession(patient);
     final newer = Session(patientId: patient, balloonCount: 1)
@@ -135,7 +231,7 @@ void main() {
 
   test('runs carry their Actions and pauses', () async {
     final db = openTestDatabase();
-    final session = Session(patientId: await db.launch(), balloonCount: 1)
+    final session = Session(patientId: await pairTablet(db), balloonCount: 1)
       ..presentNextTrial(const Size(1000, 800));
     const input = (
       timeStamp: Duration.zero,
@@ -163,7 +259,7 @@ void main() {
 
   test('Actions from a failed save are kept for the next one', () async {
     final db = HandsDatabase(NativeDatabase.memory());
-    final session = Session(patientId: await db.launch(), balloonCount: 1)
+    final session = Session(patientId: await pairTablet(db), balloonCount: 1)
       ..presentNextTrial(const Size(1000, 800));
     const input = (
       timeStamp: Duration.zero,
@@ -191,14 +287,14 @@ void main() {
     );
     addTearDown(db.close);
 
-    await db.saveSession(playedSession(await db.launch())..stop());
+    await db.saveSession(playedSession(await pairTablet(db))..stop());
 
     expect(await db.runs(), hasLength(1));
   });
 
   test('clearAll deletes every row, including the Patient', () async {
     final db = openTestDatabase();
-    final session = playedSession(await db.launch())..stop();
+    final session = playedSession(await pairTablet(db))..stop();
     await db.saveSession(session);
 
     await db.clearAll();
@@ -206,5 +302,6 @@ void main() {
     expect(await db.runs(), isEmpty);
     expect(await db.select(db.patients).get(), isEmpty);
     expect(await db.select(db.trials).get(), isEmpty);
+    expect(await db.cachedPatientState(), isNull);
   });
 }

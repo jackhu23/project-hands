@@ -19,15 +19,26 @@ class HandsApp extends StatelessWidget {
 
   final HandsDatabase database;
 
-  /// The temporary Patient's pseudonymous ID.
-  final String patientId;
+  /// The paired Patient's ID, or null before Pairing.
+  final String? patientId;
 
   @override
   Widget build(BuildContext context) {
+    final id = patientId;
     return MaterialApp(
       title: 'Project HANDS',
       theme: handsTheme,
-      home: HomeScreen(database: database, patientId: patientId),
+      // shortcut: a placeholder until the Pairing screen (#66) replaces it.
+      home: id == null
+          ? Scaffold(
+              body: Center(
+                child: Text(
+                  "This tablet isn't set up yet",
+                  style: HandsText.sectionTitle,
+                ),
+              ),
+            )
+          : HomeScreen(database: database, patientId: id),
     );
   }
 }

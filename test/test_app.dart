@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
+import 'package:hands/models.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
 
@@ -19,6 +22,61 @@ class FakeWakelock extends WakelockPlusPlatformInterface {
 
 final wakelock = FakeWakelock();
 
+/// What the OT has set for a synthetic Patient, as the tablet downloads it.
+PatientState evelynState() => (
+  profile: PatientProfile(
+    patientId: 'P-001',
+    fullName: 'Evelyn Hart',
+    birthday: DateTime(1952, 3, 14),
+    startDate: DateTime(2026, 10, 2),
+    photo: Uint8List.fromList([1, 2, 3]),
+    photoChangedAt: DateTime(2026, 12, 1, 9, 30, 0, 0, 123),
+  ),
+  paired: true,
+  planHistory: [
+    (
+      effectiveFrom: DateTime(2026, 10, 2, 9),
+      plan: Plan(
+        weekdays: {DateTime.monday, DateTime.wednesday, DateTime.friday},
+        items: [
+          (exercise: 'Balloon Touch', difficultyLevel: 1, trials: 10, runs: 1),
+        ],
+      ),
+    ),
+    (
+      effectiveFrom: DateTime(2026, 11, 20, 17, 5),
+      plan: Plan(
+        weekdays: {for (var d = DateTime.monday; d <= DateTime.sunday; d++) d},
+        items: [
+          (exercise: 'Balloon Touch', difficultyLevel: 2, trials: 20, runs: 2),
+          (exercise: 'Balloon Touch', difficultyLevel: 3, trials: 10, runs: 1),
+        ],
+      ),
+    ),
+  ],
+  otNote: (
+    text: 'Great progress this week!',
+    updatedAt: DateTime(2026, 12, 5, 15, 2),
+  ),
+  nextAppointment: DateTime(2026, 12, 17, 10, 30),
+  ot: OtDetails(
+    fullName: 'Dana Whitfield',
+    credentials: 'OTR/L',
+    phone: '(217) 555-0142',
+    email: 'dana.whitfield@example.com',
+    photo: Uint8List.fromList([4, 5]),
+    clinic: 'Demo Hand Therapy Clinic, Urbana',
+  ),
+);
+
+/// Pairs [db]'s tablet with the synthetic Patient, as Pairing will, and
+/// returns their Patient ID.
+Future<String> pairTablet(HandsDatabase db) async {
+  final state = evelynState();
+  await db.cachePatientState(state);
+  return state.profile.patientId;
+}
+
 /// Launches the app as `main` does, on [database] or a fresh in-memory one,
 /// on a landscape tablet of [size] logical pixels.
 Future<HandsDatabase> pumpApp(
@@ -32,6 +90,7 @@ Future<HandsDatabase> pumpApp(
   wakelockPlusPlatformInstance = wakelock..on = false;
   final db = database ?? HandsDatabase(NativeDatabase.memory());
   if (database == null) addTearDown(db.close);
+  await pairTablet(db);
   final patientId = await db.launch();
   await tester.pumpWidget(HandsApp(database: db, patientId: patientId));
   return db;
