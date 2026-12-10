@@ -1,0 +1,100 @@
+import 'dart:typed_data';
+
+import '../models.dart';
+
+/// Why a cloud call failed, as the apps need to tell them apart.
+enum CloudFailure {
+  /// A wrong Patient ID and setup PIN, or OT email and password.
+  wrongCredentials,
+
+  /// No connection; try again later.
+  offline,
+
+  /// The tablet was un-paired remotely, as when the OT reset the setup PIN.
+  sessionEnded,
+}
+
+class CloudException implements Exception {
+  const CloudException(this.failure);
+
+  final CloudFailure failure;
+
+  @override
+  String toString() => 'CloudException(${failure.name})';
+}
+
+/// The only door to the network (PRD 0006), used by the tablet and the OT
+/// web app. Every call may throw a [CloudException].
+abstract interface class CloudBackend {
+  // The tablet.
+
+  /// Ties this tablet to the Patient and returns their profile.
+  Future<PatientProfile> pair(String patientId, String setupPin);
+
+  /// Needs the Patient's current setup PIN.
+  Future<void> unpair(String setupPin);
+
+  /// The Patient ID this tablet is paired to, or null.
+  Future<String?> pairedPatient();
+
+  /// Stores one ended Exercise Run; uploading the same IDs again is a no-op.
+  Future<void> uploadRun(RecordedRun run);
+
+  /// Replaces the photo unless the stored one changed after [changedAt].
+  /// Both the tablet and the OT web app call it.
+  Future<void> setPatientPhoto(
+    String patientId,
+    Uint8List photo,
+    DateTime changedAt,
+  );
+
+  // Both apps: the tablet reads its paired Patient, the OT their Patients.
+
+  Future<PatientState> patientState(String patientId);
+
+  /// The Patient's ended Exercise Runs, oldest first.
+  Future<List<RecordedRun>> runs(String patientId);
+
+  // The OT web app.
+
+  Future<void> signIn(String email, String password);
+
+  Future<void> signOut();
+
+  Future<bool> isSignedIn();
+
+  Future<OtDetails> otDetails();
+
+  /// The Clinic can't be changed here.
+  Future<void> saveOtDetails(OtDetails details);
+
+  Future<List<PatientListRow>> patients();
+
+  /// Assigns the next Patient ID and a new setup PIN.
+  Future<({PatientProfile profile, String setupPin})> createPatient({
+    required String fullName,
+    required DateTime birthday,
+    required DateTime startDate,
+    Uint8List? photo,
+  });
+
+  Future<void> updatePatient(
+    String patientId, {
+    required String fullName,
+    required DateTime birthday,
+    required DateTime startDate,
+  });
+
+  Future<String> setupPin(String patientId);
+
+  /// Returns the new PIN and un-pairs the Patient's tablet.
+  Future<String> resetSetupPin(String patientId);
+
+  /// Adds a Plan version taking effect now.
+  Future<void> setPlan(String patientId, Plan plan);
+
+  Future<void> setOtNote(String patientId, String text);
+
+  /// Null clears it.
+  Future<void> setNextAppointment(String patientId, DateTime? startsAt);
+}
