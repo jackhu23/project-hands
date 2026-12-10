@@ -131,4 +131,91 @@ void main() {
       expect(p.total, 2);
     });
   });
+
+  group('Streak, the 7 cases in 03-data-and-api.md section 4', () {
+    // A Plan day finished by one run of each item, at 9 am.
+    List<ExerciseRunRow> finish(List<int> days, [int level = 1]) => [
+      for (final d in days) run(day(d, 9), level: level),
+    ];
+    List<int> days(int from, int to) => [for (var d = from; d <= to; d++) d];
+
+    final evelyn = [
+      version(day(4), [item(), item(level: 2), item(level: 3)]),
+    ];
+    final evelynLast12 = [
+      for (final level in [1, 2, 3]) ...finish(days(4, 15), level),
+    ];
+
+    test('Evelyn, every day, last 12 days finished, today 1 of 3', () {
+      final s = streak(evelyn, [...evelynLast12, run(day(16, 9))], today);
+      expect(s.days, 12);
+      expect(s.advancedToday, isFalse);
+    });
+
+    test('...then she finishes today', () {
+      final s = streak(evelyn, [
+        ...evelynLast12,
+        for (final level in [1, 2, 3]) run(day(16, 9), level: level),
+      ], today);
+      expect(s.days, 13);
+      expect(s.advancedToday, isTrue);
+    });
+
+    test('Rosa M/W/F: a Rest day neither counts nor breaks the Streak', () {
+      final rosa = [
+        version(day(4), [item()], weekdays: {1, 3, 5}),
+      ];
+      // Wed 4, Fri 6, Mon 9, Wed 11, Fri 13, Mon 16 finished; today Tue 17.
+      final s = streak(rosa, finish([4, 6, 9, 11, 13, 16]), day(17, 18));
+      expect(s.days, 6);
+      expect(s.advancedToday, isFalse);
+    });
+
+    test('a Plan day missed yesterday, today in progress', () {
+      final s = streak(
+        [
+          version(day(10), [item(), item(level: 2)]),
+        ],
+        [...finish(days(10, 14)), ...finish(days(10, 14), 2), run(day(16, 9))],
+        today,
+      );
+      expect(s.days, 0);
+      expect(s.advancedToday, isFalse);
+    });
+
+    test('no Plan ever', () {
+      final s = streak(const [], finish(days(10, 16)), today);
+      expect(s.days, 0);
+      expect(s.advancedToday, isFalse);
+    });
+
+    test('the OT adds an item at 5 pm after all items were done', () {
+      final s = streak(
+        [
+          version(day(10), [item()]),
+          version(day(14, 17), [item(), item(level: 2)]),
+          version(day(16, 17), [item(), item(level: 3)]),
+        ],
+        [
+          ...finish(days(10, 16)),
+          ...finish([15, 16], 2),
+        ],
+        today,
+      );
+      expect(s.days, 7);
+      expect(s.advancedToday, isTrue);
+    });
+
+    test('the Plan is created today and finished', () {
+      final s = streak(
+        [
+          version(day(16, 10), [item()]),
+        ],
+        finish(days(10, 16)),
+        today,
+      );
+      expect(s.days, 1);
+      expect(s.advancedToday, isTrue);
+    });
+  });
 }

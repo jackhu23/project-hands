@@ -102,3 +102,47 @@ PlanProgress _progress(Plan? plan, DateTime start, List<ExerciseRunRow> runs) {
     ],
   );
 }
+
+/// The Streak on the local day of [today], and whether today added to it.
+typedef Streak = ({int days, bool advancedToday});
+
+/// Consecutive finished Plan days counting back from [today]. A Plan day is
+/// finished under either the version in effect at its 00:00 or its newest
+/// version, so an OT edit never breaks the Streak; for the same reason a day
+/// that either version makes a Rest day or no-Plan day is skipped. Today
+/// counts only once finished.
+Streak streak(
+  List<PlanVersion> history,
+  List<ExerciseRunRow> runs,
+  DateTime today,
+) {
+  // true: finished, false: breaks the Streak, null: skipped.
+  bool? finished(DateTime start) {
+    final end = DateTime(start.year, start.month, start.day + 1);
+    final both = [
+      _progress(_planAt(history, start), start, runs),
+      _progress(_planAt(history, end, inclusive: false), start, runs),
+    ];
+    if (both.any((p) => p.day == PlanDay.planDay && p.notDone.isEmpty)) {
+      return true;
+    }
+    return both.any((p) => p.day != PlanDay.planDay) ? null : false;
+  }
+
+  final start = DateTime(today.year, today.month, today.day);
+  final advancedToday = finished(start) ?? false;
+  var days = advancedToday ? 1 : 0;
+  if (history.isEmpty) return (days: days, advancedToday: advancedToday);
+  final from = history.first.effectiveFrom;
+  final first = DateTime(from.year, from.month, from.day);
+  for (
+    var d = DateTime(start.year, start.month, start.day - 1);
+    !d.isBefore(first);
+    d = DateTime(d.year, d.month, d.day - 1)
+  ) {
+    final f = finished(d);
+    if (f == false) break;
+    if (f == true) days++;
+  }
+  return (days: days, advancedToday: advancedToday);
+}
