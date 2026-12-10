@@ -12,6 +12,7 @@ import 'package:hands/ot_web/main.dart';
 import 'package:hands/ot_web/ot_web_app.dart';
 import 'package:hands/ot_web/ot_shell.dart';
 import 'package:hands/ot_web/patient_facts.dart';
+import 'package:hands/profile/photo_source.dart';
 import 'package:hands/theme.dart';
 
 const dana = OtDetails(
@@ -118,12 +119,18 @@ Future<void> pumpApp(
   FakeCloudBackend backend, {
   String at = '/',
   Size size = const Size(1440, 900),
+  PhotoSource? photos,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    OtWebApp(backend: backend, clinic: dana.clinic, initialLocation: at),
+    OtWebApp(
+      backend: backend,
+      clinic: dana.clinic,
+      initialLocation: at,
+      photoSource: photos,
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -140,6 +147,21 @@ Future<void> signOut(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text('Sign out'));
   await tester.pumpAndSettle();
+}
+
+Future<void> openMyDetails(WidgetTester tester) async {
+  await tester.tap(find.text('Dana Whitfield'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('My details'));
+  await tester.pumpAndSettle();
+}
+
+class _Photos implements PhotoSource {
+  @override
+  Future<Uint8List?> takePhoto() async => null;
+
+  @override
+  Future<Uint8List?> chooseFromGallery() async => Uint8List.fromList([1, 2, 3]);
 }
 
 /// Navigates as a typed URL or a reload would.
@@ -700,6 +722,141 @@ void main() {
     expect(lastEnded(const Duration(days: 2, hours: 23)).inactive, isFalse);
     expect(lastEnded(const Duration(days: 3)).inactive, isTrue);
     expect(lastEnded(const Duration(days: 3)).active, 'Active 3 days ago');
+  });
+  group('My details', () {
+    testWidgets('opens from the account menu with the OT as they are', (
+      tester,
+    ) async {
+      await pumpApp(tester, three());
+      await openMyDetails(tester);
+
+      final fields = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      expect(
+        [
+          for (final f in fields.evaluate())
+            (f.widget as TextField).controller!.text,
+        ],
+        [dana.fullName, dana.credentials, dana.phone, dana.email, dana.clinic],
+      );
+      // The Clinic is set by the administrator.
+      expect(tester.widget<TextField>(fields.last).enabled, isFalse);
+      expect(find.text('Set by your administrator.'), findsOne);
+      expect(find.text('WHAT PATIENTS SEE'), findsOne);
+    });
+
+    testWidgets('Save details updates the OT in the fake, not the Clinic', (
+      tester,
+    ) async {
+      final backend = three();
+      await pumpApp(tester, backend, photos: _Photos());
+      await openMyDetails(tester);
+
+      await tester.enterText(
+        find.bySemanticsLabel('Full name'),
+        'Dana Whitfield-Reyes',
+      );
+      await tester.enterText(find.bySemanticsLabel('Phone'), '(217) 555-0199');
+      // The preview follows what is typed.
+      expect(find.text('(217) 555-0199'), findsWidgets);
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+
+      expect(backend.ot.fullName, 'Dana Whitfield-Reyes');
+      expect(backend.ot.phone, '(217) 555-0199');
+      expect(backend.ot.photo, [1, 2, 3]);
+      expect(backend.ot.clinic, dana.clinic);
+      expect(find.text('Save details'), findsNothing);
+      // The sidebar shows the new name without a reload.
+      expect(inSidebar(find.text('Dana Whitfield-Reyes')), findsOne);
+    });
+
+    testWidgets('Cancel closes without saving', (tester) async {
+      final backend = three();
+      await pumpApp(tester, backend);
+      await openMyDetails(tester);
+
+      await tester.enterText(
+        find.bySemanticsLabel('Full name'),
+        'Someone Else',
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save details'), findsNothing);
+      expect(backend.ot.fullName, 'Dana Whitfield');
+    });
+
+    testWidgets('a failed save says so and keeps what was typed', (
+      tester,
+    ) async {
+      final backend = three();
+      await pumpApp(tester, backend);
+      await openMyDetails(tester);
+
+      await tester.enterText(
+        find.bySemanticsLabel('Full name'),
+        'Someone Else',
+      );
+      backend.failNext = CloudFailure.offline;
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text("Couldn't save. Check your connection and try again."),
+        findsOne,
+      );
+      expect(find.text('Save details'), findsOne);
+      expect(backend.ot.fullName, 'Dana Whitfield');
+    });
+
+    testWidgets('a blank name is not saved', (tester) async {
+      final backend = three();
+      await pumpApp(tester, backend);
+      await openMyDetails(tester);
+
+      await tester.enterText(find.bySemanticsLabel('Full name'), '  ');
+      await tester.tap(find.text('Save details'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter your name.'), findsOne);
+      expect(backend.ot.fullName, 'Dana Whitfield');
+    });
+
+    testWidgets('Tab stays in the dialog and focus returns to the account '
+        'button on close', (tester) async {
+      await pumpApp(tester, three());
+      await openMyDetails(tester);
+
+      // More Tabs than there are controls: focus never reaches the sidebar.
+      for (var i = 0; i < 14; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        expect(
+          focused.findAncestorWidgetOfExactType<Dialog>(),
+          isNotNull,
+          reason: 'Tab $i left the dialog',
+        );
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save details'), findsNothing);
+      final focused = FocusManager.instance.primaryFocus!.context!;
+      expect(
+        find.descendant(
+          of: find.byWidget(focused.widget),
+          matching: find.text('Dana Whitfield'),
+        ),
+        findsOne,
+      );
+    });
   });
 }
 

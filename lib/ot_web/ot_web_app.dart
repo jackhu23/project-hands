@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../cloud/cloud_backend.dart';
+import '../profile/photo_source.dart';
 import '../theme.dart';
 import 'ot_shell.dart';
 import 'patient_page.dart';
@@ -15,7 +16,11 @@ class OtWebApp extends StatefulWidget {
     required this.backend,
     required this.clinic,
     this.initialLocation = '/',
+    this.photoSource,
   });
+
+  /// Where My details gets a new photo; the device gallery if null.
+  final PhotoSource? photoSource;
 
   final CloudBackend backend;
 
@@ -113,6 +118,7 @@ class _OtWebAppState extends State<OtWebApp> {
         key: const ValueKey('shell'),
         child: OtShell(
           backend: widget.backend,
+          photoSource: widget.photoSource,
           selectedId: state.pathParameters['id'],
           onOpen: (id) => context.go('/patients/$id/runs'),
           onAddPatient: () => context.go('/patients/new'),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../cloud/cloud_backend.dart';
 import '../theme.dart';
 import '../widgets/line_icon.dart';
+import 'web_parts.dart';
 
 /// W1: an OT signs in with their email and password. There's no self-service
 /// reset and no sign-up; OT accounts are seeded.
@@ -65,34 +66,6 @@ class _SignInScreenState extends State<SignInScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  InputDecoration _decoration({Widget? suffix}) => InputDecoration(
-    filled: true,
-    fillColor: HandsColors.white,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-    suffixIcon: suffix,
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
-      borderSide: const BorderSide(color: HandsColors.borderControl),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
-      borderSide: const BorderSide(color: HandsColors.tealMid, width: 2),
-    ),
-  );
-
-  Widget _field(String label, Widget field) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // The field carries the label for screen readers.
-      ExcludeSemantics(child: Text(label, style: HandsText.webLabel)),
-      const SizedBox(height: 8),
-      Semantics(
-        label: label,
-        child: SizedBox(height: HandsSizes.webInputH, child: field),
-      ),
-    ],
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +138,7 @@ class _SignInScreenState extends State<SignInScreen> {
             child: Text('Sign in', style: HandsText.webTitle),
           ),
           const SizedBox(height: 22),
-          _field(
+          WebField(
             'Email',
             TextField(
               controller: _email,
@@ -173,11 +146,11 @@ class _SignInScreenState extends State<SignInScreen> {
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
               textInputAction: TextInputAction.next,
-              decoration: _decoration(),
+              decoration: webInputDecoration(),
             ),
           ),
           const SizedBox(height: 20),
-          _field(
+          WebField(
             'Password',
             TextField(
               controller: _password,
@@ -185,7 +158,7 @@ class _SignInScreenState extends State<SignInScreen> {
               obscureText: !_showPassword,
               autofillHints: const [AutofillHints.password],
               onSubmitted: (_) => _signIn(),
-              decoration: _decoration(
+              decoration: webInputDecoration(
                 suffix: IconButton(
                   tooltip: _showPassword ? 'Hide password' : 'Show password',
                   onPressed: () =>
