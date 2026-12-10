@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/profile/photo_source.dart';
 import 'package:hands/profile/profile_data.dart';
@@ -267,7 +268,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Un-pair this tablet, for your OT'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Un-pair this tablet?'), findsOneWidget);
   });
 
   profileTest('keeps targets large and labelled', (tester) async {
@@ -318,7 +319,11 @@ Future<void> pumpProfileOn(
   await tester.pumpWidget(
     MaterialApp(
       theme: handsTheme,
-      home: ProfileScreen(database: db, photos: photos ?? FakePhotos()),
+      home: ProfileScreen(
+        database: db,
+        backend: FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
+        photos: photos ?? FakePhotos(),
+      ),
     ),
   );
   // The profile stream, then the Streak, read the database for real, which

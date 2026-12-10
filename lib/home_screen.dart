@@ -4,9 +4,11 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
 
 import 'balloon_touch/hub_screen.dart';
+import 'cloud/cloud_backend.dart';
 import 'database.dart';
 import 'models.dart';
 import 'plan_rules.dart';
+import 'profile/profile_screen.dart';
 import 'theme.dart';
 import 'widgets/line_icon.dart';
 
@@ -33,10 +35,12 @@ class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.database,
+    required this.backend,
     required this.patientId,
   });
 
   final HandsDatabase database;
+  final CloudBackend backend;
   final String patientId;
 
   @override
@@ -133,7 +137,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     header: snapshot.data,
                     onProfile: () => _open(
                       context,
-                      () => const _PlaceholderPage('Patient profile'),
+                      () => ProfileScreen(
+                        database: database,
+                        backend: widget.backend,
+                      ),
                     ),
                     onTherapist: () => _open(
                       context,

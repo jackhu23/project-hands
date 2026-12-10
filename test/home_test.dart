@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
+import 'package:hands/profile/profile_data.dart';
 
 import 'history_test.dart' show popBalloon, startRun, tapAndSettle;
 import 'tablet_sizes.dart';
@@ -96,16 +97,42 @@ void main() {
     }
   });
 
-  testWidgets('the Patient chip opens the Patient profile page', (
-    tester,
-  ) async {
+  testWidgets('the Patient chip opens the Patient profile', (tester) async {
     await pumpApp(tester);
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
     await settle(tester);
 
-    expect(find.text("Today's plan"), findsNothing);
+    expect(find.text('MY PROFILE'), findsOneWidget);
+  });
+
+  testWidgets('a photo picked on the profile shows on the Home chip', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
+    await settle(tester);
+
+    await tester.runAsync(() => db.savePhoto(Uint8List.fromList([9, 8, 7])));
+    await settle(tester);
+    await tester.tap(find.text('Back to home'));
+    await settle(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is MemoryImage &&
+            (w.image as MemoryImage).bytes.toString() == '[9, 8, 7]',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('My therapist opens its page, with no lock and no settings', (

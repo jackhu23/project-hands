@@ -4,7 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../cloud/cloud_backend.dart';
 import '../database.dart';
+import '../models.dart';
+import '../pairing/unpair_dialog.dart';
 import '../plan_rules.dart';
 import '../theme.dart';
 import '../widgets/gradient_header.dart';
@@ -32,9 +35,15 @@ const _tileH = 140.0;
 
 /// The Patient profile: photo, Streak, and the details the OT entered.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.database, this.photos});
+  const ProfileScreen({
+    super.key,
+    required this.database,
+    required this.backend,
+    this.photos,
+  });
 
   final HandsDatabase database;
+  final CloudBackend backend;
 
   /// The camera and gallery; the device's own when null.
   final PhotoSource? photos;
@@ -110,19 +119,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _unpair() => showDialog<void>(
-    context: context,
-    // shortcut: a placeholder until the Un-pair dialog ([C6]) replaces it.
-    builder: (context) => AlertDialog(
-      title: const Text('Un-pair this tablet'),
-      content: const Text('Your OT will do this with you.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
+  Future<void> _unpair(PatientProfile patient) => showUnpairDialog(
+    context,
+    database: widget.database,
+    backend: widget.backend,
+    patient: patient,
   );
 
   @override
@@ -176,7 +177,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const Spacer(),
                           Align(
                             alignment: Alignment.centerRight,
-                            child: _UnpairLink(onTap: _unpair),
+                            child: _UnpairLink(onTap: () => _unpair(profile)),
                           ),
                         ],
                       ),

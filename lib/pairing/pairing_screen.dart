@@ -176,8 +176,11 @@ class _PairingScreenState extends State<PairingScreen> {
     }
     await navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            HomeScreen(database: widget.database, patientId: patientId),
+        builder: (_) => HomeScreen(
+          database: widget.database,
+          backend: widget.backend,
+          patientId: patientId,
+        ),
       ),
       (_) => false,
     );
