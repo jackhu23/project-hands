@@ -441,4 +441,110 @@ void main() {
 
     expect(location(tester), '/patients/P-001/runs');
   });
+
+  group('from the backend', () {
+    // Plan items: Level 2 · 20 Trials ×2 and Level 3 · 10 Trials ×1.
+    final everyDay = Plan(
+      weekdays: {1, 2, 3, 4, 5, 6, 7},
+      items: [
+        (exercise: 'Balloon Touch', difficultyLevel: 2, trials: 20, runs: 2),
+        (exercise: 'Balloon Touch', difficultyLevel: 3, trials: 10, runs: 1),
+      ],
+    );
+    final longAgo = DateTime(2026, 1, 1);
+
+    FakeCloudBackend seeded() {
+      final backend = fake([
+        patient('P-001', 'Evelyn Hart'),
+        patient('P-002', 'Marcus Bell'),
+        patient('P-003', 'Rosa Delgado'),
+        patient('P-004', 'Ana Ruiz'),
+      ])..signedIn = true;
+      final p = backend.patientsById;
+      p['P-001']!.planHistory.add((effectiveFrom: longAgo, plan: everyDay));
+      p['P-001']!.runs['e1'] = run('e1', today());
+      p['P-002']!.runs['m1'] = run(
+        'm1',
+        DateTime.now().subtract(const Duration(days: 4, minutes: 1)),
+      );
+      // Rosa's Plan skips today.
+      final tomorrow = DateTime.now().weekday % 7 + 1;
+      p['P-003']!.planHistory.add((
+        effectiveFrom: longAgo,
+        plan: Plan(weekdays: {tomorrow}, items: everyDay.items),
+      ));
+      p['P-004']!.planHistory.add((
+        effectiveFrom: longAgo,
+        plan: Plan(weekdays: everyDay.weekdays, items: [everyDay.items.last]),
+      ));
+      p['P-004']!.runs['a1'] = run('a1', today(), level: 3, trials: 10);
+      return backend;
+    }
+
+    testWidgets("each row shows today's progress, last active and Streak", (
+      tester,
+    ) async {
+      await pumpApp(tester, seeded(), at: '/patients/P-001/runs');
+
+      expect(inSidebar(find.text('P-001 · 1 of 3 done today')), findsOne);
+      expect(inSidebar(find.text('P-002 · No plan')), findsOne);
+      expect(inSidebar(find.text('P-003 · Rest day')), findsOne);
+      expect(inSidebar(find.text('P-004 · All done today')), findsOne);
+      expect(
+        inSidebar(find.textContaining(RegExp(r'^Active .* · 1-day streak$'))),
+        findsOne,
+      );
+      final inactive = tester.widget<Text>(
+        inSidebar(find.text('Active 4 days ago')),
+      );
+      expect(inactive.style!.color, HandsColors.redOnTeal);
+    });
+
+    testWidgets('Patients needing attention come first', (tester) async {
+      await pumpApp(tester, seeded(), at: '/patients/P-001/runs');
+
+      // Marcus: no Plan and inactive. The rest by name.
+      final names = [
+        for (final name in [
+          'Marcus Bell',
+          'Ana Ruiz',
+          'Evelyn Hart',
+          'Rosa Delgado',
+        ])
+          tester.getTopLeft(inSidebar(find.text(name))).dy,
+      ];
+      expect(names, orderedEquals([...names]..sort()));
+      final semantics = tester.ensureSemantics();
+      String label(String name) =>
+          tester.getSemantics(inSidebar(find.text(name))).label;
+      expect(label('Marcus Bell'), contains('Needs attention'));
+      expect(label('Evelyn Hart'), isNot(contains('Needs attention')));
+      semantics.dispose();
+    });
+
+    testWidgets('the header shows who the Patient is and how they are doing', (
+      tester,
+    ) async {
+      await pumpApp(tester, seeded(), at: '/patients/P-002/runs');
+      final now = DateTime.now();
+      final age =
+          now.year - 1952 - (now.isBefore(DateTime(now.year, 3, 14)) ? 1 : 0);
+
+      expect(find.text('Marcus Bell'), findsNWidgets(2));
+      expect(
+        find.text('P-002 · Age $age · Practising since Oct 2, 2026'),
+        findsOne,
+      );
+      expect(find.text('No streak yet'), findsOne);
+      // The sidebar row and the header chip.
+      expect(find.text('Active 4 days ago'), findsNWidgets(2));
+      expect(find.text('Not paired'), findsOne);
+    });
+
+    testWidgets('the header counts the Streak', (tester) async {
+      await pumpApp(tester, seeded(), at: '/patients/P-004/runs');
+
+      expect(find.text('1-day streak'), findsOne);
+    });
+  });
 }
