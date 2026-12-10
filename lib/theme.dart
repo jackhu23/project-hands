@@ -21,6 +21,7 @@ abstract final class HandsColors {
   static const redDeep = Color(0xFFA50D26); // text on pink pills
   static const redDarkest = Color(0xFF7A0A1C); // body text on pink note card
   static const redLight = Color(0xFFF0566F); // chart column highlight
+  static const fireFlame = Color(0xFFFFD166); // Streak badge, fire variant
   static const redOnTeal = Color(0xFFFFC9D2); // eyebrow labels on the gradient
 
   // The balloon, in balloon-pop-spec.md's pink
@@ -67,6 +68,13 @@ abstract final class HandsColors {
 /// Gradients.
 abstract final class HandsGradients {
   /// Header, hero and full-screen gradient (CSS: linear-gradient(105deg, …)).
+  /// Streak badge when today advanced the Streak.
+  static const fire = LinearGradient(
+    begin: Alignment(-1.0, -0.27),
+    end: Alignment(1.0, 0.27),
+    colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
+  );
+
   static const brand = LinearGradient(
     begin: Alignment(-1.0, -0.27),
     end: Alignment(1.0, 0.27),
@@ -135,7 +143,8 @@ abstract final class HandsSizes {
   static const cardPad = 32.0;
   static const heroPadTop = 32.0;
   static const heroGap = 34.0; // top row to title block
-  static const chipH = 52.0;
+  static const headerH = 60.0; // Home header chip, badge and button
+  static const chipPhoto = 44.0;
   static const pillPadH = 18.0;
   static const pillPadV = 8.0;
   static const planRowH = 54.0;

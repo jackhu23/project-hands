@@ -1,5 +1,6 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
@@ -37,16 +38,17 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('Home shows the logo, Patient ID, today and Today\'s plan', (
+  testWidgets('Home shows the logo, Patient chip, today and Today\'s plan', (
     tester,
   ) async {
     final now = DateTime.now();
-    final db = await pumpApp(tester);
-    final patientId = await db.launch();
+    await pumpApp(tester);
     await settle(tester);
 
     expect(find.bySemanticsLabel('Carle Health'), findsOneWidget);
-    expect(find.text('Patient $patientId'), findsOneWidget);
+    expect(find.bySemanticsLabel('My profile, Evelyn'), findsOneWidget);
+    expect(find.text('Evelyn'), findsOneWidget);
+    expect(find.textContaining('Patient P-'), findsNothing);
     expect(
       find.textContaining(
         RegExp('^${_days[now.weekday - 1]} · ${now.day} [A-Z]+\$'),
@@ -104,18 +106,147 @@ void main() {
     }
   });
 
-  testWidgets('the Therapist button opens the Therapist screen', (
+  testWidgets('the Patient chip opens the Patient profile page', (
     tester,
   ) async {
     await pumpApp(tester);
     await settle(tester);
 
-    await tester.tap(find.text('Therapist'));
+    await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
     await settle(tester);
 
     expect(find.text("Today's plan"), findsNothing);
-    // Tests run in debug builds, where it is shown.
-    expect(find.text('Clear all data'), findsOneWidget);
+  });
+
+  testWidgets('My therapist opens its page, with no lock and no settings', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await settle(tester);
+    expect(find.text('Therapist'), findsNothing);
+
+    await tester.tap(find.text('My therapist'));
+    await settle(tester);
+
+    expect(find.text("Today's plan"), findsNothing);
+    expect(find.text('Clear all data'), findsNothing);
+  });
+
+  group('Streak badge', () {
+    Future<void> finishDay(HandsDatabase db, int daysAgo) async {
+      final now = DateTime.now();
+      var at = DateTime(now.year, now.month, now.day - daysAgo, 9);
+      for (final (level, trials) in [(2, 20), (2, 20), (3, 10)]) {
+        await db
+            .into(db.exerciseRuns)
+            .insert(
+              ExerciseRunsCompanion.insert(
+                id: '$daysAgo-$level-${at.microsecondsSinceEpoch}-$trials',
+                sessionId: 's',
+                exercise: 'Balloon Touch',
+                difficultyLevel: level,
+                balloonCount: trials,
+                areaWidth: 1000,
+                areaHeight: 600,
+                startedAt: at,
+                endedAt: Value(at.add(const Duration(minutes: 2))),
+                outcome: const Value(RunOutcome.completed),
+              ),
+            );
+        at = at.add(const Duration(minutes: 5));
+      }
+    }
+
+    testWidgets('is hidden at Streak 0', (tester) async {
+      await pumpApp(tester);
+      await settle(tester);
+
+      expect(find.textContaining('-day streak'), findsNothing);
+    });
+
+    testWidgets('shows the Streak when today is still in progress', (
+      tester,
+    ) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await finishDay(db, 1);
+      await finishDay(db, 2);
+      await pumpApp(tester, db);
+      await settle(tester);
+
+      expect(find.text('2-day streak'), findsOneWidget);
+      expect(find.bySemanticsLabel('Streak: 2 days'), findsOneWidget);
+    });
+
+    testWidgets('says so when today advanced it', (tester) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await finishDay(db, 0);
+      await finishDay(db, 1);
+      await pumpApp(tester, db);
+      await settle(tester);
+
+      expect(find.text('2-day streak'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Streak: 2 days, up one today'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('fits every tablet size, in both variants', (tester) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await finishDay(db, 1);
+      await expectFitsTablets(tester, () => pumpApp(tester, db));
+      await finishDay(db, 0);
+      await expectFitsTablets(tester, () => pumpApp(tester, db));
+    });
+  });
+
+  testWidgets('a long press on the logo clears all data in debug builds', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    await settle(tester);
+    expect(await db.cachedPatientState(), isNotNull);
+
+    // Tests run in debug builds, where it is available.
+    await tester.longPress(find.bySemanticsLabel('Carle Health'));
+    await settle(tester);
+
+    expect(await db.cachedPatientState(), isNull);
+    expect(find.text('All data cleared'), findsOneWidget);
+  });
+
+  testWidgets('the header targets are at least 56 px tall', (tester) async {
+    await pumpApp(tester);
+    await settle(tester);
+
+    expect(
+      tester
+          .getSize(
+            find.ancestor(
+              of: find.text('My therapist'),
+              matching: find.byType(FilledButton),
+            ),
+          )
+          .height,
+      greaterThanOrEqualTo(56),
+    );
+    expect(
+      tester
+          .getSize(
+            find.ancestor(
+              of: find.text('Evelyn'),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .height,
+      greaterThanOrEqualTo(56),
+    );
   });
 
   testWidgets('the Exercise cards ease in', (tester) async {
