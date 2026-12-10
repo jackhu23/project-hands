@@ -58,6 +58,7 @@ jobs:
       - run: for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 --single-transaction -f "$f"; done
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/schema_test.sql
       - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/seed_test.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/tests/seed_test.sql
 
   # Proves the documented setup works from a clean checkout on every developer OS.
   # FVM is deliberately unpinned: it installs what a new developer would get today.

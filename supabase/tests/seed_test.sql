@@ -109,8 +109,8 @@ begin
   assert (select text from public.ot_notes where patient_id = 'P-001')
     = 'Great progress this week! Try to keep your wrist resting on the table '
       || 'while you reach.', 'Evelyn note';
-  assert (select updated_at at time zone 'America/Chicago'
-          from public.ot_notes where patient_id = 'P-001')::date = '2026-12-05',
+  assert (select (updated_at at time zone 'America/Chicago')::date
+          from public.ot_notes where patient_id = 'P-001') = '2026-12-05',
     'note date';
   assert (select starts_at at time zone 'America/Chicago'
           from public.next_appointments where patient_id = 'P-001')
@@ -152,10 +152,7 @@ begin
     where s.patient_id = 'P-001'
       and (r.started_at at time zone 'America/Chicago')::date >= '2026-12-05'
   ) = '(176,67,3)', 'Dec 5-8 pops, misses and overlapping touches';
-  assert (
-    select round(100.0 * 176 / 243) = 72
-  ), 'accuracy';
-  -- Dec 8 9:12 AM, Level 2: 20 pops, 3 misses, 1:04.
+  -- Dec 8 9:12 AM, Level 2: 20 Trials, 1:04.
   assert (
     select (r.difficulty_level, r.balloon_count, r.ended_at - r.started_at)::text
     from public.exercise_runs r
