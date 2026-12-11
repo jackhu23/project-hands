@@ -49,8 +49,15 @@ class _PlanEditorState extends State<PlanEditor> {
   late final List<({int id, PlanItem item})> _rows = [
     for (final (n, i) in widget.initial.items.indexed) (id: n, item: i),
   ];
-  late int _nextId = _rows.length;
+  late int _nextId;
   late final Set<int> _weekdays = {...widget.initial.weekdays};
+
+  @override
+  void initState() {
+    super.initState();
+    // Set here, not lazily: rows can go before the first add reads it.
+    _nextId = _rows.length;
+  }
 
   void _change(VoidCallback edit) {
     setState(edit);

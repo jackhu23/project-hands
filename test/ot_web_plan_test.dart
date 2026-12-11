@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +61,19 @@ Future<void> altArrow(WidgetTester tester, LogicalKeyboardKey arrow) async {
 bool? saveEnabled(WidgetTester tester) =>
     tester.widget<GradientButton>(find.byType(GradientButton)).onPressed !=
     null;
+
+/// A fake whose Plan saves finish only when [gate] completes.
+class _SlowSave extends FakeCloudBackend {
+  _SlowSave() : super(ot: dana, otPassword: 'demo-password');
+
+  final gate = Completer<void>();
+
+  @override
+  Future<void> setPlan(String patientId, Plan plan) async {
+    await gate.future;
+    return super.setPlan(patientId, plan);
+  }
+}
 
 void main() {
   const url = '/patients/P-001/plan';
@@ -216,6 +231,39 @@ void main() {
       await save(tester);
       expect(history(backend).last.plan.items, [item(3, 10, runs: 2)]);
     });
+  });
+
+  testWidgets('an item can be added after another was removed', (tester) async {
+    await open(tester, withPlan());
+    await tapKey(tester, 'remove');
+    await tester.tap(find.text('Add Plan item'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('trials')), findsNWidgets(2));
+  });
+
+  testWidgets('an edit made while saving still asks before leaving', (
+    tester,
+  ) async {
+    final backend = _SlowSave()
+      ..signedIn = true
+      ..patientsById['P-001'] = FakePatient(
+        patient('P-001', 'Evelyn Hart'),
+        setupPin: '482913',
+      );
+    await open(tester, backend);
+    await tester.tap(find.text('Add Plan item'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Plan'));
+    await tester.pump();
+    await tapKey(tester, 'day-7');
+    backend.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Save Plan'), findsOneWidget);
+
+    await tester.tap(find.text('Runs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
   });
 
   group('limits', () {

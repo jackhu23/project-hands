@@ -78,7 +78,8 @@ class _PlanTabState extends State<PlanTab> {
       await widget.backend.setPlan(widget.patient.patientId, plan);
       if (!mounted) return;
       setState(() => _saved = plan);
-      widget.unsaved.value = false;
+      // The OT may have edited while it saved.
+      widget.unsaved.value = _draft != plan;
       await reload();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
