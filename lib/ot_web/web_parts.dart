@@ -259,3 +259,38 @@ class WebField extends StatelessWidget {
     ],
   );
 }
+
+/// A read-only field showing [text] that opens a picker on tap.
+class PickerField extends StatelessWidget {
+  const PickerField(
+    this.label, {
+    super.key,
+    required this.text,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final String text;
+  final String icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => WebField(
+    label,
+    // The key makes the field show new text.
+    TextFormField(
+      key: ValueKey(text),
+      initialValue: text,
+      readOnly: true,
+      onTap: onTap,
+      style: HandsText.webInput,
+      decoration: webInputDecoration(
+        suffix: Padding(
+          padding: const EdgeInsets.all(14),
+          child: lineIcon(icon, HandsColors.ink, 20),
+        ),
+      ),
+    ),
+  );
+}

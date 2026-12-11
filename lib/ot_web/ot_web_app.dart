@@ -103,6 +103,8 @@ class _OtWebAppState extends State<OtWebApp> {
             patientId: state.pathParameters['id']!,
             tab: state.pathParameters['tab']!,
             onViewed: (id) => _lastViewed = id,
+            backend: widget.backend,
+            photoSource: widget.photoSource,
           ),
         ),
       ),

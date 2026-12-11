@@ -103,7 +103,7 @@ class _MyTherapistScreenState extends State<MyTherapistScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: HandsSizes.gap,
                         children: [
-                          _AppointmentCard(upcoming),
+                          AppointmentCard(upcoming),
                           Expanded(
                             child: OtNoteCard(
                               state.otNote,
@@ -250,8 +250,8 @@ class _OtCard extends StatelessWidget {
   );
 }
 
-class _AppointmentCard extends StatelessWidget {
-  const _AppointmentCard(this.startsAt);
+class AppointmentCard extends StatelessWidget {
+  const AppointmentCard(this.startsAt, {super.key});
 
   /// Null when none is set or it has passed.
   final DateTime? startsAt;
