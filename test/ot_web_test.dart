@@ -14,6 +14,7 @@ import 'package:hands/ot_web/ot_shell.dart';
 import 'package:hands/ot_web/patient_facts.dart';
 import 'package:hands/profile/photo_source.dart';
 import 'package:hands/theme.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 const dana = OtDetails(
   fullName: 'Dana Whitfield',
@@ -357,13 +358,23 @@ void main() {
     expect(inSidebar(find.text('…')), findsOne);
     // Bones are the lighter skeleton grey, not the panel fill.
     bool fill(Color c) => find
-        .byWidgetPredicate(
-          (w) => w is Container && (w.decoration as BoxDecoration?)?.color == c,
+        .descendant(
+          of: find.bySemanticsLabel('Loading'),
+          matching: find.byWidgetPredicate((w) {
+            if (w is! Container) return false;
+            final d = w.decoration;
+            return d is BoxDecoration && d.color == c;
+          }),
         )
         .evaluate()
         .isNotEmpty;
     expect(fill(HandsColors.skeleton), isTrue);
     expect(fill(HandsColors.panel), isFalse);
+    final effect = SkeletonizerConfig.maybeOf(
+      tester.element(find.byType(Scaffold).first),
+    )!.resolveEffect(Brightness.light);
+    expect(effect, isA<ShimmerEffect>());
+    expect((effect as ShimmerEffect).colors.first, HandsColors.skeleton);
 
     backend.gate.complete();
     await tester.pumpAndSettle();

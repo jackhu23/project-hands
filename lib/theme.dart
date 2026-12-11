@@ -38,9 +38,8 @@ abstract final class HandsColors {
   static const inkMuted = Color(0xFF3F5966); // secondary text
   static const white = Color(0xFFFFFFFF);
   static const panel = Color(0xFFE5EBEE); // highlighted card, track backgrounds
-  static const skeleton = Color(
-    0xFFEFEFEF,
-  ); // loading bones, lighter than panel
+  // Loading bones, lighter than panel.
+  static const skeleton = Color(0xFFEFEFEF);
   static const border = Color(0xFFD4DEE3); // card borders
   static const borderStrong = Color(0xFF8FA9B4); // highlighted or dashed card
   static const borderControl = Color(0xFFC5D3DA); // unselected chips
@@ -517,17 +516,16 @@ abstract final class HandsText {
   );
 }
 
+const _skeletonConfig = SkeletonizerConfigData(effectResolver: _skeletonEffect);
+
+PaintingEffect _skeletonEffect(Brightness _) => const ShimmerEffect(
+  baseColor: HandsColors.skeleton,
+  highlightColor: Color(0xFFF7F7F7),
+);
+
 /// MaterialApp.builder: Skeletonizer bones use [HandsColors.skeleton].
 Widget handsSkeletonBuilder(BuildContext context, Widget? child) =>
-    SkeletonizerConfig(
-      data: SkeletonizerConfigData(
-        effectResolver: (_) => const ShimmerEffect(
-          baseColor: HandsColors.skeleton,
-          highlightColor: Color(0xFFF7F7F7),
-        ),
-      ),
-      child: child!,
-    );
+    SkeletonizerConfig(data: _skeletonConfig, child: child!);
 
 /// App-wide ThemeData. Screens still use the gradients and tokens above.
 final handsTheme = () {

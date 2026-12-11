@@ -638,6 +638,7 @@ class _PatientChipSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
     child: IgnorePointer(
       child: Skeletonizer(
+        containersColor: HandsColors.skeleton,
         child: _PatientChip(
           PatientProfile(
             patientId: '',

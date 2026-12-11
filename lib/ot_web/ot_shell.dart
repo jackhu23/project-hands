@@ -930,7 +930,11 @@ class _PageSkeleton extends StatelessWidget {
           spacing: 14,
           children: [
             for (var i = 0; i < 4; i++)
-              const Expanded(child: WebCard(child: SizedBox(height: 104))),
+              Expanded(
+                child: WebCard(
+                  child: SizedBox(height: 104, child: _bone(80, 24)),
+                ),
+              ),
           ],
         ),
         WebCard(
