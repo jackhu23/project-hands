@@ -86,6 +86,7 @@ class RunSummaryScreen extends StatefulWidget {
     this.onBack,
     this.onBackToPlan,
     this.onGoAgain,
+    this.headerTrailing,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
@@ -110,6 +111,9 @@ class RunSummaryScreen extends StatefulWidget {
   /// The Patient's Go again, given only straight after the run, which is
   /// also when the entry motion plays; null hides it.
   final VoidCallback? onGoAgain;
+
+  /// Replaces the header's logo, for the OT web app's Newer and Older run.
+  final Widget? headerTrailing;
 
   @override
   State<RunSummaryScreen> createState() => _RunSummaryScreenState();
@@ -212,6 +216,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             semanticsLabel: _headerLabel,
             backLabel: widget.backLabel,
             onBack: _back,
+            trailing: widget.headerTrailing,
           ),
           Expanded(
             child: SafeArea(

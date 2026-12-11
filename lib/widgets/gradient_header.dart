@@ -17,6 +17,7 @@ class GradientHeader extends StatelessWidget {
     this.onTab,
     this.backLabel = 'Back',
     this.onBack,
+    this.trailing,
   });
 
   final String eyebrow, title;
@@ -31,6 +32,9 @@ class GradientHeader extends StatelessWidget {
 
   /// Pops when null.
   final VoidCallback? onBack;
+
+  /// Shown in place of the logo, as in the OT web app's Run summary panel.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -89,11 +93,12 @@ class GradientHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                Image.asset(
-                  'assets/logos/carle-health-white.png',
-                  height: HandsSizes.headerLogoH,
-                  semanticLabel: 'Carle Health',
-                ),
+                trailing ??
+                    Image.asset(
+                      'assets/logos/carle-health-white.png',
+                      height: HandsSizes.headerLogoH,
+                      semanticLabel: 'Carle Health',
+                    ),
               ],
             ),
             if (tabs.isNotEmpty)
