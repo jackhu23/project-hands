@@ -260,8 +260,9 @@ class HandsDatabase extends _$HandsDatabase {
       if (from < 4) await m.addColumn(patients, patients.plusOnePlayedOn);
       if (from < 5) {
         await m.createTable(outbox);
-        // No outbox before, so any ended run may be unsent; re-uploading one
-        // the cloud has is a no-op.
+        // No outbox before, so any ended run may be unsent. Version 4 holds
+        // only runs recorded here (downloaded history comes later, never
+        // queued); re-uploading one the cloud has is a no-op anyway.
         await customStatement(
           'INSERT INTO outbox (run_id) '
           'SELECT id FROM exercise_runs WHERE outcome IS NOT NULL',
