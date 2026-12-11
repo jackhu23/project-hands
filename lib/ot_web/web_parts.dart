@@ -122,13 +122,15 @@ class GradientButton extends StatelessWidget {
   const GradientButton({
     super.key,
     required this.label,
-    required this.icon,
+    this.icon,
     required this.onPressed,
   });
 
   final String label;
-  final String icon;
-  final VoidCallback onPressed;
+  final String? icon;
+
+  /// Null disables it.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -150,7 +152,7 @@ class GradientButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 10,
               children: [
-                lineIcon(icon, HandsColors.white, 20),
+                if (icon != null) lineIcon(icon!, HandsColors.white, 20),
                 Text(label, style: HandsText.webButton),
               ],
             ),
@@ -215,5 +217,45 @@ class StateCard extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+InputDecoration webInputDecoration({Widget? suffix}) => InputDecoration(
+  filled: true,
+  fillColor: HandsColors.white,
+  contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+  suffixIcon: suffix,
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
+    borderSide: const BorderSide(color: HandsColors.borderControl),
+  ),
+  disabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
+    borderSide: const BorderSide(color: HandsColors.borderControl),
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
+    borderSide: const BorderSide(color: HandsColors.tealMid, width: 2),
+  ),
+);
+
+/// A label above an input, which carries the label for screen readers.
+class WebField extends StatelessWidget {
+  const WebField(this.label, this.field, {super.key});
+
+  final String label;
+  final Widget field;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(child: Text(label, style: HandsText.webLabel)),
+      const SizedBox(height: 8),
+      Semantics(
+        label: label,
+        child: SizedBox(height: HandsSizes.webInputH, child: field),
+      ),
+    ],
   );
 }

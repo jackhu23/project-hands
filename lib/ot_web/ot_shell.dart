@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../cloud/cloud_backend.dart';
 import '../models.dart';
+import '../profile/photo_source.dart';
 import '../theme.dart';
 import '../widgets/line_icon.dart';
+import 'my_details_dialog.dart';
 import 'patient_facts.dart';
 import 'web_parts.dart';
 
@@ -25,9 +27,13 @@ class OtShell extends StatefulWidget {
     required this.onAddPatient,
     required this.onSignOut,
     required this.child,
+    this.photoSource,
   });
 
   final CloudBackend backend;
+
+  /// Where My details gets a new photo; the device gallery if null.
+  final PhotoSource? photoSource;
 
   /// The Patient whose page is open, if any.
   final String? selectedId;
@@ -51,6 +57,7 @@ class _OtShellState extends State<OtShell> {
   final _searchFocus = FocusNode(debugLabel: 'Search Patients');
   ShellData? _data;
   OtDetails? _ot;
+  late final PhotoSource _photos = widget.photoSource ?? DevicePhotoSource();
   bool _failed = false;
   bool _slow = false;
   Timer? _slowTimer;
@@ -87,6 +94,12 @@ class _OtShellState extends State<OtShell> {
       _slowTimer?.cancel();
     }
   }
+
+  void _saved(OtDetails ot) => setState(() {
+    _ot = ot;
+    final data = _data;
+    if (data != null) _data = (ot: ot, patients: data.patients);
+  });
 
   void _retry() {
     setState(() {
@@ -148,6 +161,9 @@ class _OtShellState extends State<OtShell> {
                 onOpen: widget.onOpen,
                 onAddPatient: widget.onAddPatient,
                 onSignOut: widget.onSignOut,
+                backend: widget.backend,
+                photoSource: _photos,
+                onDetailsSaved: _saved,
               ),
             ),
             Expanded(
@@ -196,8 +212,14 @@ class PatientSidebar extends StatefulWidget {
     required this.onOpen,
     required this.onAddPatient,
     required this.onSignOut,
+    required this.backend,
+    required this.photoSource,
+    required this.onDetailsSaved,
   });
 
+  final CloudBackend backend;
+  final PhotoSource photoSource;
+  final ValueChanged<OtDetails> onDetailsSaved;
   final OtDetails? ot;
   final List<PatientListRow>? patients;
 
@@ -346,7 +368,13 @@ class _PatientSidebarState extends State<PatientSidebar> {
             ),
             Expanded(child: _list(patients, matches, facts, q)),
             const Divider(height: 1, color: HandsColors.onTealLine),
-            _AccountButton(ot: widget.ot, onSignOut: widget.onSignOut),
+            _AccountButton(
+              ot: widget.ot,
+              onSignOut: widget.onSignOut,
+              backend: widget.backend,
+              photoSource: widget.photoSource,
+              onSaved: widget.onDetailsSaved,
+            ),
           ],
         ),
       ),
@@ -621,15 +649,52 @@ class _PatientRow extends StatelessWidget {
   }
 }
 
-class _AccountButton extends StatelessWidget {
-  const _AccountButton({required this.ot, required this.onSignOut});
+class _AccountButton extends StatefulWidget {
+  const _AccountButton({
+    required this.ot,
+    required this.onSignOut,
+    required this.backend,
+    required this.photoSource,
+    required this.onSaved,
+  });
 
   final OtDetails? ot;
   final VoidCallback onSignOut;
+  final CloudBackend backend;
+  final PhotoSource photoSource;
+  final ValueChanged<OtDetails> onSaved;
+
+  @override
+  State<_AccountButton> createState() => _AccountButtonState();
+}
+
+class _AccountButtonState extends State<_AccountButton> {
+  final _focus = FocusNode(debugLabel: 'Account');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _myDetails(OtDetails ot) async {
+    final saved = await showDialog<OtDetails>(
+      context: context,
+      builder: (_) => MyDetailsDialog(
+        backend: widget.backend,
+        ot: ot,
+        photoSource: widget.photoSource,
+      ),
+    );
+    if (saved != null) widget.onSaved(saved);
+    // The menu item that opened it is gone, so say where focus returns.
+    _focus.requestFocus();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final ot = this.ot;
+    final ot = widget.ot;
+    final onSignOut = widget.onSignOut;
     // Not loaded (yet): the OT can still sign out.
     if (ot == null) {
       return OutlinedButton(
@@ -677,10 +742,14 @@ class _AccountButton extends StatelessWidget {
           ),
         ),
         const Divider(height: 1, color: HandsColors.border),
-        // shortcut: My details (W5) joins this menu with #75.
         MenuItemButton(
           // Takes focus as the menu opens, so the keyboard reaches it.
           autofocus: true,
+          onPressed: () => _myDetails(ot),
+          style: MenuItemButton.styleFrom(minimumSize: const Size(260, 48)),
+          child: Text('My details', style: HandsText.webLabel),
+        ),
+        MenuItemButton(
           onPressed: onSignOut,
           style: MenuItemButton.styleFrom(minimumSize: const Size(260, 48)),
           child: Text('Sign out', style: HandsText.webLabel),
@@ -693,6 +762,7 @@ class _AccountButton extends StatelessWidget {
           color: HandsColors.onTealFill,
           borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
           child: InkWell(
+            focusNode: _focus,
             borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
             onTap: () =>
                 controller.isOpen ? controller.close() : controller.open(),
