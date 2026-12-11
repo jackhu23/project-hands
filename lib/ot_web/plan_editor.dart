@@ -202,7 +202,7 @@ class _Headings extends StatelessWidget {
       ),
     );
     return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < _wideRowW + 24
+      builder: (context, box) => box.maxWidth < _wideRowW + _rowChrome
           ? const SizedBox.shrink()
           : _headings(h),
     );
@@ -231,8 +231,15 @@ const _levelW = 152.0;
 const _trialsW = 64.0;
 const _runsW = 108.0;
 
-/// Item rows narrower than this stack their controls under the exercise.
-const _wideRowW = 560.0;
+/// The inline row's fixed parts: grip (20), the three columns, remove (34)
+/// and the gaps between its six children, plus a least width for the exercise.
+const _wideRowW = 20 + _levelW + _trialsW + _runsW + 34 + 5 * 8 + 110.0;
+
+/// What an item row's container takes off its width: 12 padding and a 1 px
+/// border on each side.
+const _rowChrome = 26.0;
+
+/// Item rows narrower than [_wideRowW] stack their controls under the exercise.
 
 class _ItemRow extends StatelessWidget {
   const _ItemRow({

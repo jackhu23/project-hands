@@ -641,6 +641,8 @@ class _PatientRow extends StatelessWidget {
                       children: [
                         Text.rich(_marked(p.fullName, query), style: nameStyle),
                         Text.rich(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           TextSpan(
                             children: [
                               _marked(p.patientId, query),
@@ -654,6 +656,8 @@ class _PatientRow extends StatelessWidget {
                         ),
                         Text(
                           facts.active,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: facts.inactive
                               ? subStyle.copyWith(
                                   color: warn,

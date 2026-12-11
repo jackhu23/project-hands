@@ -252,6 +252,7 @@ void main() {
       await resize(tester, 1440);
 
       expect(find.text('1 of 3'), findsOne);
+      expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
     });
 
     testWidgets('unsaved Plan edits survive a resize across 760 px', (
@@ -271,6 +272,25 @@ void main() {
           reason: '$width',
         );
       }
+    });
+
+    testWidgets('a Plan item keeps its row and headings at 1280 px', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        three(),
+        at: '/patients/P-001/plan',
+        size: const Size(1280, 900),
+      );
+      await tester.tap(find.text('Add Plan item'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DIFFICULTY LEVEL'), findsOne);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('trials'))).dy,
+        lessThan(tester.getBottomLeft(find.text('Balloon Touch')).dy + 20),
+      );
     });
 
     testWidgets('the Plan preview drops below the editor under 760 px', (
