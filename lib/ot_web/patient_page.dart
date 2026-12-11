@@ -10,8 +10,9 @@ import '../widgets/line_icon.dart';
 import 'note_tab.dart';
 import 'ot_shell.dart';
 import 'patient_facts.dart';
-import 'runs_tab.dart';
+import 'plan_tab.dart';
 import 'profile_tab.dart';
+import 'runs_tab.dart';
 import 'web_parts.dart';
 
 /// The Patient page's tabs, by their path segment; Runs is the default.
@@ -32,6 +33,7 @@ class PatientPage extends StatelessWidget {
     required this.onViewed,
     required this.backend,
     this.runId,
+    required this.unsaved,
     this.photoSource,
   });
 
@@ -39,6 +41,9 @@ class PatientPage extends StatelessWidget {
 
   /// The run whose Run summary panel is open on the Runs tab.
   final String? runId;
+
+  /// Whether the open tab has edits that leaving would lose.
+  final ValueNotifier<bool> unsaved;
 
   /// Where Profile gets a new photo; the device gallery if null.
   final PhotoSource? photoSource;
@@ -80,6 +85,13 @@ class PatientPage extends StatelessWidget {
             key: ValueKey(patientId),
             backend: backend,
             row: row,
+          ),
+          'plan' => PlanTab(
+            // A new Patient is a new editor.
+            key: ValueKey(patientId),
+            backend: backend,
+            patient: row.profile,
+            unsaved: unsaved,
           ),
           // Keyed so another Patient loads their own runs.
           'runs' => RunsTab(

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../cloud/cloud_backend.dart';
 import '../profile/photo_source.dart';
 import '../theme.dart';
+import 'before_unload.dart';
 import 'ot_shell.dart';
 import 'patient_page.dart';
 import 'sign_in_screen.dart';
@@ -44,7 +45,52 @@ class _OtWebAppState extends State<OtWebApp> {
     if (context.mounted) context.go('/sign-in');
   }
 
+  // Set by a tab with edits that leaving would lose.
+  final _unsaved = ValueNotifier(false);
+  final _navigator = GlobalKey<NavigatorState>();
+  late final void Function() _stopGuardingClose;
+
+  @override
+  void initState() {
+    super.initState();
+    _stopGuardingClose = guardBrowserClose(() => _unsaved.value);
+  }
+
+  Future<OnEnterResult> _confirmLeave(
+    BuildContext _,
+    GoRouterState current,
+    GoRouterState next,
+    GoRouter router,
+  ) async {
+    // Same page (the Plan tab link, Edit Plan): nothing is left behind.
+    if (!_unsaved.value || next.uri.path == current.uri.path) {
+      return const Allow();
+    }
+    final leave = await showDialog<bool>(
+      context: _navigator.currentContext!,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave without saving?'),
+        content: const Text("Your changes to the Plan haven't been saved."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Stay'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    );
+    if (leave != true) return const Block.stop();
+    _unsaved.value = false;
+    return const Allow();
+  }
+
   late final GoRouter _router = GoRouter(
+    navigatorKey: _navigator,
+    onEnter: _confirmLeave,
     initialLocation: widget.initialLocation,
     redirect: (context, state) async {
       final signedIn = await widget.backend.isSignedIn();
@@ -100,6 +146,7 @@ class _OtWebAppState extends State<OtWebApp> {
             patientId: state.pathParameters['id']!,
             tab: 'runs',
             runId: state.pathParameters['runId'],
+            unsaved: _unsaved,
             onViewed: (id) => _lastViewed = id,
           ),
         ),
@@ -118,6 +165,7 @@ class _OtWebAppState extends State<OtWebApp> {
             patientId: state.pathParameters['id']!,
             tab: state.pathParameters['tab']!,
             onViewed: (id) => _lastViewed = id,
+            unsaved: _unsaved,
             photoSource: widget.photoSource,
           ),
         ),
@@ -145,6 +193,8 @@ class _OtWebAppState extends State<OtWebApp> {
 
   @override
   void dispose() {
+    _stopGuardingClose();
+    _unsaved.dispose();
     _router.dispose();
     super.dispose();
   }
