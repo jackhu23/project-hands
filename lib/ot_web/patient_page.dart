@@ -12,6 +12,7 @@ import 'ot_shell.dart';
 import 'patient_facts.dart';
 import 'plan_tab.dart';
 import 'profile_tab.dart';
+import 'runs_tab.dart';
 import 'web_parts.dart';
 
 /// The Patient page's tabs, by their path segment; Runs is the default.
@@ -31,11 +32,15 @@ class PatientPage extends StatelessWidget {
     required this.tab,
     required this.onViewed,
     required this.backend,
+    this.runId,
     required this.unsaved,
     this.photoSource,
   });
 
   final CloudBackend backend;
+
+  /// The run whose Run summary panel is open on the Runs tab.
+  final String? runId;
 
   /// Whether the open tab has edits that leaving would lose.
   final ValueNotifier<bool> unsaved;
@@ -87,6 +92,14 @@ class PatientPage extends StatelessWidget {
             backend: backend,
             patient: row.profile,
             unsaved: unsaved,
+          ),
+          // Keyed so another Patient loads their own runs.
+          'runs' => RunsTab(
+            key: ValueKey(patientId),
+            backend: backend,
+            patientId: patientId,
+            firstName: row.profile.fullName.split(' ').first,
+            runId: runId,
           ),
           _ => const SizedBox.shrink(),
         },

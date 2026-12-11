@@ -137,6 +137,21 @@ class _OtWebAppState extends State<OtWebApp> {
             _shell(context, state, const SizedBox.shrink()),
       ),
       GoRoute(
+        path: '/patients/:id/runs/:runId',
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          PatientPage(
+            backend: widget.backend,
+            patientId: state.pathParameters['id']!,
+            tab: 'runs',
+            runId: state.pathParameters['runId'],
+            unsaved: _unsaved,
+            onViewed: (id) => _lastViewed = id,
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/patients/:id/:tab',
         redirect: (context, state) =>
             patientTabs.containsKey(state.pathParameters['tab'])
@@ -146,10 +161,10 @@ class _OtWebAppState extends State<OtWebApp> {
           context,
           state,
           PatientPage(
+            backend: widget.backend,
             patientId: state.pathParameters['id']!,
             tab: state.pathParameters['tab']!,
             onViewed: (id) => _lastViewed = id,
-            backend: widget.backend,
             unsaved: _unsaved,
             photoSource: widget.photoSource,
           ),

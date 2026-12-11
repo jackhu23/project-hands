@@ -86,6 +86,8 @@ class RunSummaryScreen extends StatefulWidget {
     this.onBack,
     this.onBackToPlan,
     this.onGoAgain,
+    this.headerTrailing,
+    this.panel = false,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
@@ -110,6 +112,13 @@ class RunSummaryScreen extends StatefulWidget {
   /// The Patient's Go again, given only straight after the run, which is
   /// also when the entry motion plays; null hides it.
   final VoidCallback? onGoAgain;
+
+  /// Replaces the header's logo, for the OT web app's Newer and Older run.
+  final Widget? headerTrailing;
+
+  /// The OT web app's side panel: the header names the run's date and
+  /// Level, and the body stacks so it fits a narrow panel.
+  final bool panel;
 
   @override
   State<RunSummaryScreen> createState() => _RunSummaryScreenState();
@@ -187,6 +196,10 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   String? get _headerLabel => _run == null
       ? null
+      : widget.panel
+      ? '${_run!.exercise} run summary, '
+            '${DateFormat('d MMMM y').format(_run!.startedAt)}, '
+            '${_time(_run!)}, Level ${_run!.difficultyLevel}'
       : '${_run!.exercise} results, '
             '${DateFormat('d MMMM y').format(_run!.startedAt)}, ${_time(_run!)}';
 
@@ -206,12 +219,21 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
       body: Column(
         children: [
           GradientHeader(
-            eyebrow: 'RUN SUMMARY',
-            title: _run == null ? '' : '${_run!.exercise} results',
-            subtitle: _subtitle,
+            eyebrow: widget.panel
+                ? '${_run?.exercise.toUpperCase() ?? ''} · RUN SUMMARY'
+                : 'RUN SUMMARY',
+            title: _run == null
+                ? ''
+                : widget.panel
+                ? '${DateFormat('MMM d, y').format(_run!.startedAt)} · '
+                      '${_time(_run!)} · Level ${_run!.difficultyLevel}'
+                : '${_run!.exercise} results',
+            subtitle: widget.panel ? null : _subtitle,
             semanticsLabel: _headerLabel,
             backLabel: widget.backLabel,
             onBack: _back,
+            showBack: !widget.panel,
+            trailing: widget.headerTrailing,
           ),
           Expanded(
             child: SafeArea(
@@ -295,6 +317,30 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   Widget _body(_Loaded loaded) {
     final s = loaded.summary;
+    if (widget.panel) {
+      return SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: HandsSizes.summaryGap,
+          children: [
+            _banner(s),
+            _stats(s),
+            SizedBox(height: 300, child: _chart(s)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: HandsSizes.summaryGap,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: SizedBox(height: 380, child: _map(s, loaded.misses)),
+                ),
+                Expanded(flex: 2, child: _detail(s)),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.gap,

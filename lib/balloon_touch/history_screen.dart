@@ -125,8 +125,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
   }
 
   Widget _body(List<RunRecord> runs) {
-    final levels = {for (final r in runs) r.run.difficultyLevel}.toList()
-      ..sort();
+    final levels = levelsOf(runs);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.gap,
@@ -138,8 +137,8 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: HandsSizes.allRunsCardGap,
               children: [
-                _summary(runs, levels),
-                if (runs.isNotEmpty) _byLevel(runs, levels),
+                RunCountsCard(runs),
+                if (runs.isNotEmpty) RunsByLevelCard(runs),
               ],
             ),
           ),
@@ -160,11 +159,21 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
                   Text('Every run', style: HandsText.everyRun),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
-                    child: _filter(levels),
+                    child: LevelFilter(
+                      levels: levels,
+                      selected: _level,
+                      onChanged: (l) => setState(() => _level = l),
+                    ),
                   ),
                 ],
               ),
-              Expanded(child: _table(runs)),
+              Expanded(
+                child: RunsTable(
+                  runs: atLevel(runs, _level),
+                  onOpen: _open,
+                  empty: _empty(),
+                ),
+              ),
             ],
           ),
         ),
@@ -172,8 +181,81 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
     );
   }
 
-  /// Run counts and Overlapping Touches per run, for All and each level.
-  Widget _summary(List<RunRecord> runs, List<int> levels) {
+  void _open(RunRecord r) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RunSummaryScreen(
+        runs: widget.runs,
+        missLiftOffs: widget.missLiftOffs,
+        otNote: widget.otNote,
+        runId: r.run.id,
+        backLabel: 'Back to all runs',
+        onBackToPlan: widget.patientActions
+            ? () => Navigator.of(context).popUntil((route) => route.isFirst)
+            : null,
+      ),
+    ),
+  );
+
+  Widget _empty() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(HandsSizes.gap),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: HandsSizes.gap,
+        children: [
+          Text(
+            'No runs yet. Your runs will appear here after you practise.',
+            textAlign: TextAlign.center,
+            style: HandsText.body,
+          ),
+          if (widget.patientActions)
+            Semantics(
+              button: true,
+              child: Material(
+                borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  height: HandsSizes.practiceButtonH,
+                  decoration: const BoxDecoration(
+                    gradient: HandsGradients.brandButton,
+                  ),
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).pop(true),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HandsSizes.cardPad,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          'Go to Practice',
+                          style: HandsText.completeButton,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The Difficulty Levels that have runs, ascending.
+List<int> levelsOf(Iterable<RunRecord> runs) =>
+    {for (final r in runs) r.run.difficultyLevel}.toList()..sort();
+
+/// Run counts and Overlapping Touches per run, for All and each level.
+class RunCountsCard extends StatelessWidget {
+  const RunCountsCard(this.runs, {super.key});
+
+  final List<RunRecord> runs;
+
+  @override
+  Widget build(BuildContext context) {
+    final levels = levelsOf(runs);
     // Four level columns don't fit at full width.
     final short = levels.length > 3;
     final columns = [
@@ -267,9 +349,17 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       ),
     );
   }
+}
 
-  /// A bar per level: completed then stopped, scaled to the busiest level.
-  Widget _byLevel(List<RunRecord> runs, List<int> levels) {
+/// A bar per level: completed then stopped, scaled to the busiest level.
+class RunsByLevelCard extends StatelessWidget {
+  const RunsByLevelCard(this.runs, {super.key});
+
+  final List<RunRecord> runs;
+
+  @override
+  Widget build(BuildContext context) {
+    final levels = levelsOf(runs);
     final most = levels.map((l) => atLevel(runs, l).length).reduce(max);
     Widget swatch(String label, {Color? color, Gradient? gradient}) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -368,18 +458,34 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       ),
     );
   }
+}
 
-  /// All levels, then each level with runs; it filters only the table.
-  Widget _filter(List<int> levels) {
+/// All levels, then each level with runs; it filters only the table.
+class LevelFilter extends StatelessWidget {
+  const LevelFilter({
+    super.key,
+    required this.levels,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<int> levels;
+
+  /// Null for All levels.
+  final int? selected;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
     Widget segment(String label, int? level) {
-      final selected = _level == level;
+      final selected = this.selected == level;
       return Semantics(
         container: true,
         button: true,
         selected: selected,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _level = level),
+          onTap: () => onChanged(level),
           // The padding makes the 42 px segment a 48 px target.
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -429,6 +535,24 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       ),
     );
   }
+}
+
+/// The Every run table: a row per run, whose tap calls [onOpen]. Scrolls
+/// itself and fills its height, or with [shrinkWrap] takes the height of its
+/// rows, for a page that scrolls. [empty] shows when [runs] is.
+class RunsTable extends StatelessWidget {
+  const RunsTable({
+    super.key,
+    required this.runs,
+    required this.onOpen,
+    required this.empty,
+    this.shrinkWrap = false,
+  });
+
+  final List<RunRecord> runs;
+  final ValueChanged<RunRecord> onOpen;
+  final Widget empty;
+  final bool shrinkWrap;
 
   /// [cells] in the table's columns, the last one a fixed chevron column.
   Widget _cells(List<Widget> cells) => Row(
@@ -440,8 +564,8 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
     ],
   );
 
-  Widget _table(List<RunRecord> runs) {
-    final shown = atLevel(runs, _level);
+  @override
+  Widget build(BuildContext context) {
     Text head(String text, [TextAlign? align]) =>
         Text(text, textAlign: align, style: HandsText.columnHead);
     return _card(
@@ -464,14 +588,17 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
               const SizedBox(),
             ]),
           ),
-          Expanded(
-            child: runs.isEmpty
-                ? _empty()
-                : ListView.builder(
-                    itemCount: shown.length,
-                    itemBuilder: (context, i) => _row(shown[i], i),
-                  ),
-          ),
+          if (runs.isEmpty)
+            shrinkWrap ? empty : Expanded(child: empty)
+          else if (shrinkWrap)
+            for (final (i, r) in runs.indexed) _row(r, i)
+          else
+            Expanded(
+              child: ListView.builder(
+                itemCount: runs.length,
+                itemBuilder: (context, i) => _row(runs[i], i),
+              ),
+            ),
         ],
       ),
     );
@@ -489,20 +616,7 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       run.startedAt.year == DateTime.now().year ? 'd MMM' : 'd MMM y',
     ).format(run.startedAt);
     final time = DateFormat.jm().format(run.startedAt);
-    void open() => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RunSummaryScreen(
-          runs: widget.runs,
-          missLiftOffs: widget.missLiftOffs,
-          otNote: widget.otNote,
-          runId: run.id,
-          backLabel: 'Back to all runs',
-          onBackToPlan: widget.patientActions
-              ? () => Navigator.of(context).popUntil((route) => route.isFirst)
-              : null,
-        ),
-      ),
-    );
+    void open() => onOpen(r);
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -591,50 +705,4 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
       ),
     );
   }
-
-  Widget _empty() => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(HandsSizes.gap),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: HandsSizes.gap,
-        children: [
-          Text(
-            'No runs yet. Your runs will appear here after you practise.',
-            textAlign: TextAlign.center,
-            style: HandsText.body,
-          ),
-          if (widget.patientActions)
-            Semantics(
-              button: true,
-              child: Material(
-                borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-                clipBehavior: Clip.antiAlias,
-                child: Ink(
-                  height: HandsSizes.practiceButtonH,
-                  decoration: const BoxDecoration(
-                    gradient: HandsGradients.brandButton,
-                  ),
-                  child: InkWell(
-                    onTap: () => Navigator.of(context).pop(true),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HandsSizes.cardPad,
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text(
-                          'Go to Practice',
-                          style: HandsText.completeButton,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
 }
