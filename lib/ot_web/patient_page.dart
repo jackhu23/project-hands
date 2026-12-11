@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../cloud/cloud_backend.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/line_icon.dart';
 import 'ot_shell.dart';
 import 'patient_facts.dart';
+import 'plan_tab.dart';
 import 'web_parts.dart';
 
 /// The Patient page's tabs, by their path segment; Runs is the default.
@@ -25,7 +27,14 @@ class PatientPage extends StatelessWidget {
     required this.patientId,
     required this.tab,
     required this.onViewed,
+    required this.backend,
+    required this.unsaved,
   });
+
+  final CloudBackend backend;
+
+  /// Whether the open tab has edits that leaving would lose.
+  final ValueNotifier<bool> unsaved;
 
   final String patientId;
 
@@ -48,7 +57,21 @@ class PatientPage extends StatelessWidget {
       return const SizedBox.shrink();
     }
     onViewed(patientId);
-    return _Header(row: row, tab: tab);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 24,
+      children: [
+        _Header(row: row, tab: tab),
+        if (tab == 'plan')
+          PlanTab(
+            // A new Patient is a new editor.
+            key: ValueKey(patientId),
+            backend: backend,
+            patient: row.profile,
+            unsaved: unsaved,
+          ),
+      ],
+    );
   }
 }
 

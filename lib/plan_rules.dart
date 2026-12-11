@@ -109,6 +109,16 @@ PlanProgress _progress(Plan? plan, DateTime start, List<ExerciseRunRow> runs) {
   );
 }
 
+/// Whether [plan] can be saved: every Plan item has a Level of 1 to 4, at
+/// least 1 Trial and at least 1 run.
+bool planIsValid(Plan plan) => plan.items.every(
+  (i) =>
+      i.difficultyLevel >= 1 &&
+      i.difficultyLevel <= 4 &&
+      i.trials >= 1 &&
+      i.runs >= 1,
+);
+
 /// The Streak on the local day of [today], and whether today added to it.
 typedef Streak = ({int days, bool advancedToday});
 
