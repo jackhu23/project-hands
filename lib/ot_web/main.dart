@@ -55,7 +55,7 @@ FakeCloudBackend demoBackend() {
         startDate: started,
       ),
       setupPin: '482913',
-    );
+    )..paired = true;
   }
   _seedActivity(backend, DateTime.now());
   return backend;

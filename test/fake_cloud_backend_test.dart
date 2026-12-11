@@ -376,6 +376,41 @@ void main() {
     expect(await cloud.pairedPatient(), 'P-002');
   });
 
+  test('a new Patient is made with their Plan, or not at all', () async {
+    final cloud = pairedFake();
+    Plan plan(int level) => Plan(
+      weekdays: {1, 3},
+      items: [
+        (
+          exercise: 'Balloon Touch',
+          difficultyLevel: level,
+          trials: 10,
+          runs: 1,
+        ),
+      ],
+    );
+
+    await expectLater(
+      cloud.createPatient(
+        fullName: 'Rosa Alvarez',
+        birthday: DateTime(1948, 7, 2),
+        startDate: DateTime(2026, 12, 9),
+        plan: plan(9),
+      ),
+      throwsFailure(CloudFailure.denied),
+    );
+    expect(cloud.patientsById.keys, ['P-001']);
+
+    final created = await cloud.createPatient(
+      fullName: 'Rosa Alvarez',
+      birthday: DateTime(1948, 7, 2),
+      startDate: DateTime(2026, 12, 9),
+      plan: plan(2),
+    );
+    final state = await cloud.patientState(created.profile.patientId);
+    expect(state.planHistory.single.plan, plan(2));
+  });
+
   test('an unknown Patient is a CloudException', () async {
     final cloud = pairedFake();
 
