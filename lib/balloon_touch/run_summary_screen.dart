@@ -196,6 +196,10 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   String? get _headerLabel => _run == null
       ? null
+      : widget.panel
+      ? '${_run!.exercise} run summary, '
+            '${DateFormat('d MMMM y').format(_run!.startedAt)}, '
+            '${_time(_run!)}, Level ${_run!.difficultyLevel}'
       : '${_run!.exercise} results, '
             '${DateFormat('d MMMM y').format(_run!.startedAt)}, ${_time(_run!)}';
 

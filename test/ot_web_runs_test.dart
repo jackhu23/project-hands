@@ -298,7 +298,7 @@ void main() {
 
   for (final (name, id) in [
     ('an unknown run', 'nope'),
-    ("another Patient's run", 'demo-1000'),
+    ("another Patient's run", 'P-002'),
   ]) {
     testWidgets('a deep link to $name says so and Esc closes it', (
       tester,
@@ -315,4 +315,44 @@ void main() {
       expect(location(tester), '/patients/P-001/runs');
     });
   }
+
+  testWidgets('the Runs tab fits 1024 wide', (tester) async {
+    // The Patient header's tabs overflow here too, from before this tab; only
+    // overflows from the Runs tab's own code count.
+    final overflows = <String>[];
+    final onError = FlutterError.onError;
+    FlutterError.onError = (d) => overflows.add(d.toString());
+    addTearDown(() => FlutterError.onError = onError);
+    await pumpApp(
+      tester,
+      demoBackend()..signedIn = true,
+      size: const Size(1024, 768),
+    );
+
+    expect(
+      overflows.where(
+        (e) => e.contains('runs_tab.dart') || e.contains('history_screen.dart'),
+      ),
+      isEmpty,
+    );
+    expect(find.text('Every run'), findsOne);
+  });
+
+  testWidgets('the panel header is read out with the Level', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final backend = elevenRuns();
+    await pumpApp(
+      tester,
+      backend,
+      at: '/patients/P-001/runs/${idsNewestFirst(backend).first}',
+    );
+
+    expect(
+      semanticsLabels(tester).where(
+        (l) => RegExp(r'Balloon Touch run summary, .*, Level 2$').hasMatch(l),
+      ),
+      hasLength(1),
+    );
+    semantics.dispose();
+  });
 }

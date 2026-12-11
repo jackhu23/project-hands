@@ -112,9 +112,6 @@ class _LoadedState extends State<_Loaded> {
   int? _level;
   int _shown = _pageSize;
 
-  /// What had focus when the panel opened, to return it on close.
-  FocusNode? _opener;
-
   String get _base => '/patients/${widget.patientId}/runs';
 
   @override
@@ -133,15 +130,7 @@ class _LoadedState extends State<_Loaded> {
   void _syncPanel() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
     final open = widget.data.ready && widget.runId != null;
-    if (open == _panel.isShowing) return;
-    if (open) {
-      _opener = FocusManager.instance.primaryFocus;
-      _panel.show();
-    } else {
-      if (_opener?.context != null) _opener!.requestFocus();
-      _opener = null;
-      _panel.hide();
-    }
+    if (open != _panel.isShowing) open ? _panel.show() : _panel.hide();
   });
 
   /// Where each Miss lifted off, from the run's last Touch Sample per Miss.
@@ -214,13 +203,17 @@ class _LoadedState extends State<_Loaded> {
             runSpacing: 8,
             children: [
               Text('Every run', style: HandsText.everyRun),
-              LevelFilter(
-                levels: levelsOf(runs),
-                selected: _level,
-                onChanged: (l) => setState(() {
-                  _level = l;
-                  _shown = _pageSize;
-                }),
+              // Scrolls when the column is narrow, as on the tablet.
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: LevelFilter(
+                  levels: levelsOf(runs),
+                  selected: _level,
+                  onChanged: (l) => setState(() {
+                    _level = l;
+                    _shown = _pageSize;
+                  }),
+                ),
               ),
             ],
           ),
