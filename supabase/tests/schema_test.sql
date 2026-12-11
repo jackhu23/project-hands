@@ -67,6 +67,13 @@ begin
   assert has_function_privilege(
     'authenticated', 'public.paired_patient_ids()', 'execute'
   ), 'authenticated can''t ask which Patients are paired';
+  -- Tablets upload runs; anon can't.
+  assert not has_function_privilege(
+    'anon', 'public.upload_run(jsonb)', 'execute'
+  ), 'anon can upload a run';
+  assert has_function_privilege(
+    'authenticated', 'public.upload_run(jsonb)', 'execute'
+  ), 'authenticated can''t upload a run';
 end;
 $$;
 

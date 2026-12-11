@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/cloud/supabase_cloud_backend.dart';
 import 'package:hands/database.dart';
+import 'package:http/http.dart' show ClientException;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'fake_cloud_backend_test.dart' show endedRun;
 
@@ -42,6 +47,60 @@ void main() {
       pausedAt: DateTime(2026, 12, 8, 9, 12, 30),
     );
     expect(fromCloudRow(PauseRow.fromJson, toCloudRow(pause)), pause);
+  });
+
+  test('client errors map to the failure the apps need', () {
+    const wrong = CloudFailure.wrongCredentials;
+    const offline = CloudFailure.offline;
+    const ended = CloudFailure.sessionEnded;
+    const denied = CloudFailure.denied;
+    final cases = <Object, CloudFailure>{
+      const AuthApiException(
+        '',
+        statusCode: '400',
+        code: 'invalid_credentials',
+      ): wrong,
+      const AuthApiException(
+        '',
+        statusCode: '400',
+        code: 'email_not_confirmed',
+      ): denied,
+      const AuthApiException(
+        '',
+        statusCode: '429',
+        code: 'over_request_rate_limit',
+      ): offline,
+      AuthRetryableFetchException(): offline,
+      const AuthApiException(
+        '',
+        statusCode: '400',
+        code: 'refresh_token_not_found',
+      ): ended,
+      const AuthApiException('', statusCode: '403', code: 'session_not_found'):
+          ended,
+      const AuthApiException('', statusCode: '401'): ended,
+      AuthSessionMissingException(): ended,
+      ClientException('no network'): offline,
+      TimeoutException('slow'): offline,
+      const PostgrestException(message: '', code: 'PGRST301'): ended,
+      const PostgrestException(message: '', code: '42501'): denied,
+      const FunctionsFetchException(): offline,
+      const FunctionsHttpException(status: 401): ended,
+      const FunctionsHttpException(status: 403): denied,
+      const FunctionsHttpException(status: 429): offline,
+      const FunctionsHttpException(status: 500): offline,
+      // storage_client puts the error's type here when no response came back.
+      const StorageException('', statusCode: 'ClientException'): offline,
+      const StorageException(''): offline,
+      const StorageException('', statusCode: '503'): offline,
+      const StorageException('', statusCode: '401'): ended,
+      const StorageException('', statusCode: '403'): denied,
+      const CloudException(denied): denied,
+    };
+    for (final MapEntry(key: error, value: failure) in cases.entries) {
+      expect(SupabaseCloudBackend.failureOf(error), failure, reason: '$error');
+    }
+    expect(SupabaseCloudBackend.failureOf(StateError('a bug')), isNull);
   });
 
   test("a Patient's sign-in email and Patient ID map both ways", () {

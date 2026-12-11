@@ -456,4 +456,60 @@ begin
 end;
 $$;
 
+-- upload_run: a tablet uploads its own run whole, a repeat adds nothing, and
+-- a run that touches another Patient's data is refused as a whole.
+do $$
+declare
+  run jsonb := jsonb_build_object(
+    'session', jsonb_build_object('id', 's9', 'patient_id', 'P-901',
+      'started_at', '2026-12-06T10:00:00Z', 'ended_at', null),
+    'run', jsonb_build_object('id', 'r9', 'session_id', 's9',
+      'exercise', 'balloon_touch', 'difficulty_level', 1, 'balloon_count', 1,
+      'area_width', 800, 'area_height', 600,
+      'started_at', '2026-12-06T10:00:00Z', 'ended_at', '2026-12-06T10:05:00Z',
+      'outcome', 'completed'),
+    'trials', jsonb_build_array(jsonb_build_object('id', 't9',
+      'exercise_run_id', 'r9', 'number', 1, 'center_x', 1, 'center_y', 1,
+      'body_width', 1, 'body_height', 1, 'zone', 1,
+      'presented_at', '2026-12-06T10:00:01Z', 'completed_at', null,
+      'status', 'popped')),
+    'pauses', '[]'::jsonb,
+    'actions', jsonb_build_array(jsonb_build_object('id', 'a9',
+      'trial_id', 't9', 'touchdown_at', '2026-12-06T10:00:02Z',
+      'lift_off_at', '2026-12-06T10:00:03Z', 'outcome', 'hit')),
+    'touch_samples', jsonb_build_array(jsonb_build_object('action_id', 'a9',
+      'sequence', 0, 'time', '2026-12-06T10:00:02.000001Z', 'x', 1, 'y', 1,
+      'pressure', 0.5, 'kind', 'down')));
+  -- A new Session of its own, but a Trial added to P-902's run.
+  mixed jsonb := jsonb_set(jsonb_set(run, '{session,id}', '"s8"'),
+    '{trials,0}', (run #> '{trials,0}') || '{"id": "t8", "exercise_run_id": "r2"}');
+begin
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000002');
+  assert rls_test.affected(format('select public.upload_run(%L)', run)) = 1,
+    'tablet 1 can''t upload its run';
+  assert rls_test.affected(format('select public.upload_run(%L)', run)) = 1,
+    'tablet 1 can''t upload its run again';
+  assert rls_test.affected(format('select public.upload_run(%L)', mixed)) = 0,
+    'tablet 1 adds a Trial to P-902''s run';
+  reset role;
+  perform rls_test.sign_in('bbbbbbbb-0000-0000-0000-000000000002');
+  assert rls_test.affected(format('select public.upload_run(%L)',
+    jsonb_set(jsonb_set(run, '{session,id}', '"s7"'), '{run,id}', '"r7"'))) = 0,
+    'tablet 2 uploads a run for P-901';
+  reset role;
+  perform rls_test.sign_in('aaaaaaaa-0000-0000-0000-000000000001');
+  assert rls_test.affected(format('select public.upload_run(%L)',
+    jsonb_set(jsonb_set(run, '{session,id}', '"s6"'), '{run,id}', '"r6"'))) = 0,
+    'OT A uploads a run';
+  reset role;
+  assert (select count(*) from public.sessions where id in ('s6', 's7', 's8', 's9')) = 1,
+    'a refused upload left a Session behind';
+  assert (select count(*) from public.exercise_runs where id = 'r9') = 1;
+  assert (select count(*) from public.trials where id in ('t8', 't9')) = 1;
+  assert (select count(*) from public.actions where id = 'a9') = 1;
+  assert (select time from public.touch_samples where action_id = 'a9')
+    = '2026-12-06T10:00:02.000001Z'::timestamptz, 'Touch Sample not stored whole';
+end;
+$$;
+
 rollback;

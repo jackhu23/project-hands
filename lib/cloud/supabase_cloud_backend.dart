@@ -72,7 +72,7 @@ List<_Json> _rows(Object? list) => (list as List).cast<_Json>();
 /// The [CloudBackend] on the hosted Supabase project (ADR 0003): tables under
 /// Row Level Security, Storage for photos, and the create-Patient and
 /// reset-PIN Edge Functions. Thin, so it isn't unit-tested (PRD 0006);
-/// tool/supabase_check.dart runs it against the hosted project.
+/// tool/supabase_check_test.dart runs it against the hosted project.
 class SupabaseCloudBackend implements CloudBackend {
   SupabaseCloudBackend(this._db, {required this._url, required this._key});
 
@@ -101,7 +101,9 @@ class SupabaseCloudBackend implements CloudBackend {
 
   GoTrueClient get _auth => _db.auth;
 
-  static CloudFailure? _failureOf(Object e) => switch (e) {
+  /// The failure a client error means for the apps, or null for a bug.
+  @visibleForTesting
+  static CloudFailure? failureOf(Object e) => switch (e) {
     CloudException(:final failure) => failure,
     AuthApiException(code: 'invalid_credentials') =>
       CloudFailure.wrongCredentials,
@@ -109,18 +111,36 @@ class SupabaseCloudBackend implements CloudBackend {
     FunctionsFetchException() ||
     ClientException() ||
     TimeoutException() => CloudFailure.offline,
-    // Refreshing failed for good: the session was revoked (a PIN reset) or
-    // signed out elsewhere.
-    AuthException() => CloudFailure.sessionEnded,
+    // Too many tries, such as PIN guesses: try again later.
+    AuthException(statusCode: '429') => CloudFailure.offline,
+    // The session was revoked (a PIN reset) or signed out elsewhere.
+    AuthSessionMissingException() ||
+    AuthException(
+      code: 'refresh_token_not_found' ||
+          'refresh_token_already_used' ||
+          'session_not_found' ||
+          'session_expired' ||
+          'bad_jwt',
+    ) ||
+    AuthException(statusCode: '401' || '403') => CloudFailure.sessionEnded,
+    AuthException() => CloudFailure.denied,
     PostgrestException(code: 'PGRST301' || 'PGRST303') =>
       CloudFailure.sessionEnded,
     PostgrestException() => CloudFailure.denied,
     FunctionException(status: 401) => CloudFailure.sessionEnded,
-    // A server error: as with no connection, the app can only try later.
-    FunctionException(:final status) when status >= 500 => CloudFailure.offline,
+    // A server error or rate limit: as with no connection, try later.
+    FunctionException(:final status) when status == 429 || status >= 500 =>
+      CloudFailure.offline,
     FunctionException() => CloudFailure.denied,
-    StorageException(statusCode: '401') => CloudFailure.sessionEnded,
-    StorageException() => CloudFailure.denied,
+    // With no response, storage_client puts the error's type here.
+    StorageException(:final statusCode) => switch (int.tryParse(
+      statusCode ?? '',
+    )) {
+      null || 429 => CloudFailure.offline,
+      401 => CloudFailure.sessionEnded,
+      final status when status >= 500 => CloudFailure.offline,
+      _ => CloudFailure.denied,
+    },
     _ => null,
   };
 
@@ -130,7 +150,7 @@ class SupabaseCloudBackend implements CloudBackend {
     try {
       return await body();
     } catch (e) {
-      final failure = _failureOf(e);
+      final failure = failureOf(e);
       if (failure == null) rethrow;
       throw CloudException(failure);
     }
@@ -163,7 +183,10 @@ class SupabaseCloudBackend implements CloudBackend {
       );
       return await body(db);
     } finally {
-      // Its session would otherwise count as a paired tablet.
+      // Its session would otherwise count as a paired tablet. shortcut:
+      // the OT sees "paired" during a look-up, and for good if this sign-out
+      // fails (gotrue clears the local session first, so it can't be
+      // retried); record pairing in a table if that matters past the demo.
       if (db.auth.currentSession != null) {
         await db.auth.signOut().catchError((Object _) {});
       }
@@ -171,8 +194,16 @@ class SupabaseCloudBackend implements CloudBackend {
     }
   });
 
-  static Future<Uint8List?> _photo(SupabaseClient db, String? path) async =>
-      path == null ? null : await db.storage.from(_photos).download(path);
+  /// A missing file reads as no photo, so one stale path can't fail a list.
+  static Future<Uint8List?> _photo(SupabaseClient db, String? path) async {
+    if (path == null) return null;
+    try {
+      return await db.storage.from(_photos).download(path);
+    } on StorageException catch (e) {
+      if (e.statusCode == '404' || e.error == 'not_found') return null;
+      rethrow;
+    }
+  }
 
   static Future<PatientProfile> _profile(
     SupabaseClient db,
@@ -311,25 +342,24 @@ class SupabaseCloudBackend implements CloudBackend {
         run.run.outcome == null) {
       throw const CloudException(CloudFailure.denied);
     }
-    // Parents first, each skipping rows already there, so a repeat, or a
-    // retry after an upload that stopped halfway, adds nothing twice.
-    // shortcut: a Session goes up with its first run, so a later end time
-    // isn't stored (no update grant); add one if the web app shows it.
-    // shortcut: one request per table; batch Touch Samples if a run's
-    // grow past PostgREST's request size.
-    for (final (table, rows) in <(String, List<DataClass>)>[
-      ('sessions', [run.session]),
-      ('exercise_runs', [run.run]),
-      ('trials', run.trials),
-      ('pauses', run.pauses),
-      ('actions', run.actions),
-      ('touch_samples', run.touchSamples),
-    ]) {
-      if (rows.isEmpty) continue;
-      await _db.from(table).upsert([
-        for (final r in rows) toCloudRow(r),
-      ], ignoreDuplicates: true);
-    }
+    // One transaction, so a run is in the cloud whole or not at all, and a
+    // repeat adds nothing. shortcut: a Session goes up with its first run,
+    // so a later end time isn't stored; add an update if the web app shows
+    // it. shortcut: one request per run; split Touch Samples if a run's grow
+    // past PostgREST's request size.
+    await _db.rpc(
+      'upload_run',
+      params: {
+        'recorded': {
+          'session': toCloudRow(run.session),
+          'run': toCloudRow(run.run),
+          'trials': [for (final r in run.trials) toCloudRow(r)],
+          'pauses': [for (final r in run.pauses) toCloudRow(r)],
+          'actions': [for (final r in run.actions) toCloudRow(r)],
+          'touch_samples': [for (final r in run.touchSamples) toCloudRow(r)],
+        },
+      },
+    );
   });
 
   @override
