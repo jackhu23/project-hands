@@ -60,6 +60,13 @@ begin
   assert has_function_privilege(
     'service_role', 'public.revoke_patient_sessions(uuid)', 'execute'
   ), 'service_role can''t revoke sessions';
+  -- Signed-in users ask which of their Patients are paired; anon can't.
+  assert not has_function_privilege(
+    'anon', 'public.paired_patient_ids()', 'execute'
+  ), 'anon can ask which Patients are paired';
+  assert has_function_privilege(
+    'authenticated', 'public.paired_patient_ids()', 'execute'
+  ), 'authenticated can''t ask which Patients are paired';
 end;
 $$;
 
