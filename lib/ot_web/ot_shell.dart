@@ -26,6 +26,7 @@ class OtShell extends StatefulWidget {
     required this.onOpen,
     required this.onAddPatient,
     required this.onSignOut,
+    required this.newPatients,
     required this.child,
     this.photoSource,
   });
@@ -40,6 +41,9 @@ class OtShell extends StatefulWidget {
   final ValueChanged<String> onOpen;
   final VoidCallback onAddPatient;
   final VoidCallback onSignOut;
+
+  /// Patient IDs added in this visit, marked NEW until their tablet pairs.
+  final Set<String> newPatients;
   final Widget child;
 
   /// Skeletons show only if loading takes longer than this.
@@ -178,6 +182,7 @@ class _OtShellState extends State<OtShell> {
                 onOpen: widget.onOpen,
                 onAddPatient: widget.onAddPatient,
                 onSignOut: widget.onSignOut,
+                newPatients: widget.newPatients,
                 backend: widget.backend,
                 photoSource: _photos,
                 onDetailsSaved: _saved,
@@ -234,6 +239,7 @@ class PatientSidebar extends StatefulWidget {
     required this.onOpen,
     required this.onAddPatient,
     required this.onSignOut,
+    required this.newPatients,
     required this.backend,
     required this.photoSource,
     required this.onDetailsSaved,
@@ -252,6 +258,7 @@ class PatientSidebar extends StatefulWidget {
   final ValueChanged<String> onOpen;
   final VoidCallback onAddPatient;
   final VoidCallback onSignOut;
+  final Set<String> newPatients;
 
   @override
   State<PatientSidebar> createState() => _PatientSidebarState();
@@ -308,6 +315,9 @@ class _PatientSidebarState extends State<PatientSidebar> {
     );
   }
 
+  bool isNew(PatientListRow p) =>
+      !p.paired && widget.newPatients.contains(p.profile.patientId);
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -316,9 +326,12 @@ class _PatientSidebarState extends State<PatientSidebar> {
       for (final p in patients ?? const <PatientListRow>[])
         p.profile.patientId: patientFacts(p, now),
     };
-    // Needs attention first, then by name.
+    // New first, then needs attention, then by name.
     final sorted = [...?patients]
       ..sort((a, b) {
+        final na = isNew(a);
+        final nb = isNew(b);
+        if (na != nb) return na ? -1 : 1;
         final fa = facts[a.profile.patientId]!.needsAttention;
         final fb = facts[b.profile.patientId]!.needsAttention;
         if (fa != fb) return fa ? -1 : 1;
@@ -513,6 +526,7 @@ class _PatientSidebarState extends State<PatientSidebar> {
           _PatientRow(
             row: p,
             facts: facts[p.profile.patientId]!,
+            isNew: isNew(p),
             query: q,
             selected: p.profile.patientId == widget.selectedId,
             highlighted: i == _highlight,
@@ -550,6 +564,7 @@ class _PatientRow extends StatelessWidget {
   const _PatientRow({
     required this.row,
     required this.facts,
+    required this.isNew,
     required this.query,
     required this.selected,
     required this.highlighted,
@@ -558,6 +573,7 @@ class _PatientRow extends StatelessWidget {
 
   final PatientListRow row;
   final PatientFacts facts;
+  final bool isNew;
   final String query;
   final bool selected;
   final bool highlighted;
@@ -614,7 +630,10 @@ class _PatientRow extends StatelessWidget {
                           TextSpan(
                             children: [
                               _marked(p.patientId, query),
-                              TextSpan(text: ' · ${facts.today}'),
+                              TextSpan(
+                                text:
+                                    ' · ${isNew ? 'Not paired yet' : facts.today}',
+                              ),
                             ],
                           ),
                           style: subStyle,
@@ -636,6 +655,25 @@ class _PatientRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     spacing: 6,
                     children: [
+                      if (isNew)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: HandsColors.pinkPill,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'NEW',
+                            style: HandsText.webRowSub.copyWith(
+                              color: HandsColors.redDeep,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
                       if (facts.needsAttention)
                         Semantics(
                           label: 'Needs attention',

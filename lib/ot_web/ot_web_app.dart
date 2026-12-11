@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../cloud/cloud_backend.dart';
 import '../profile/photo_source.dart';
 import '../theme.dart';
+import 'add_patient_page.dart';
 import 'before_unload.dart';
 import 'ot_shell.dart';
 import 'patient_page.dart';
@@ -40,6 +41,10 @@ class _OtWebAppState extends State<OtWebApp> {
   // once the Supabase session (#77) survives a reload too.
   String? _lastViewed;
 
+  // shortcut: kept in memory, so a reload drops the NEW tags; becomes a
+  // created-at on the Patient once the Supabase backend (#77) has one.
+  final _added = <String>{};
+
   Future<void> _signOut(BuildContext context) async {
     await widget.backend.signOut();
     if (context.mounted) context.go('/sign-in');
@@ -70,7 +75,7 @@ class _OtWebAppState extends State<OtWebApp> {
       context: _navigator.currentContext!,
       builder: (context) => AlertDialog(
         title: const Text('Leave without saving?'),
-        content: const Text("Your changes to the Plan haven't been saved."),
+        content: const Text("Your changes haven't been saved."),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -130,11 +135,30 @@ class _OtWebAppState extends State<OtWebApp> {
           ),
         ),
       ),
-      // shortcut: an empty page until Add Patient (#73) fills it.
       GoRoute(
         path: '/patients/new',
-        pageBuilder: (context, state) =>
-            _shell(context, state, const SizedBox.shrink()),
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          AddPatientPage(
+            backend: widget.backend,
+            photoSource: widget.photoSource ?? DevicePhotoSource(),
+            unsaved: _unsaved,
+            onAdded: _added.add,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/patients/:id/added',
+        pageBuilder: (context, state) => _shell(
+          context,
+          state,
+          PatientAddedPage(
+            key: ValueKey(state.pathParameters['id']),
+            backend: widget.backend,
+            patientId: state.pathParameters['id']!,
+          ),
+        ),
       ),
       GoRoute(
         path: '/patients/:id/runs/:runId',
@@ -187,6 +211,7 @@ class _OtWebAppState extends State<OtWebApp> {
           onOpen: (id) => context.go('/patients/$id/runs'),
           onAddPatient: () => context.go('/patients/new'),
           onSignOut: () => _signOut(context),
+          newPatients: _added,
           child: page,
         ),
       );
