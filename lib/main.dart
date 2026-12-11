@@ -83,6 +83,7 @@ class HandsApp extends StatelessWidget {
     return MaterialApp(
       title: 'Project HANDS',
       theme: handsTheme,
+      builder: handsSkeletonBuilder,
       home: id == null
           ? PairingScreen(
               database: database,

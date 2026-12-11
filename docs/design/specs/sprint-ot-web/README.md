@@ -99,7 +99,8 @@ All colours already exist in `hands_theme.dart`. The web app must use the **same
 | redDeep | `#A50D26` | warnings and errors as text (on pink), "Stopped early" > 0 |
 | redOnTeal | `#FFC9D2` | eyebrow text on the gradient |
 | ink / inkMuted | `#0B2D3C` / `#3F5966` | body / secondary text |
-| panel | `#E5EBEE` | highlighted panels, table headers, skeletons |
+| panel | `#E5EBEE` | highlighted panels, table headers |
+| skeleton | `#E5EBEE` | loading skeletons in both apps, the same fill as the initials avatars (`panel`); shimmer highlight `#F7FAFB` |
 | border / borderStrong / borderControl | `#D4DEE3` / `#8FA9B4` / `#C5D3DA` | cards / outline buttons / inputs and chips |
 | onTealMuted | `#D3E8EE` | secondary text on the gradient |
 | pinkPill / pinkCard / noteText | `#FCE4E8` / `#F9E6E9` / `#7A0A1C` | pills, OT note card |
