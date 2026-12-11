@@ -823,6 +823,17 @@ void main() {
       await tester.enterText(find.bySemanticsLabel('Full name'), 'Dana Reyes');
       await tester.tap(find.text('Save details'));
       await tester.pump();
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('Close'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
       await tester.tap(find.text('Cancel'));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();

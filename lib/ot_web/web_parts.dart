@@ -128,7 +128,9 @@ class GradientButton extends StatelessWidget {
 
   final String label;
   final String? icon;
-  final VoidCallback onPressed;
+
+  /// Null disables it.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => Semantics(

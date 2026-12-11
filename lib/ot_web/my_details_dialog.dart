@@ -176,7 +176,7 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
                 Avatar(name: _name.text, photo: _photo, size: 72),
           ),
           OutlinedButton.icon(
-            onPressed: _changePhoto,
+            onPressed: _busy ? null : _changePhoto,
             icon: lineIcon(_uploadIcon, HandsColors.ink, 18),
             label: Text('Change photo', style: HandsText.webLabel),
           ),
@@ -265,7 +265,8 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
     },
   );
 
-  Widget _footer() => Padding(
+  Widget _footer() => Container(
+    color: HandsColors.webCanvas,
     padding: const EdgeInsets.all(24),
     child: Row(
       spacing: 12,
@@ -288,7 +289,7 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
           opacity: _busy ? 0.6 : 1,
           child: GradientButton(
             label: 'Save details',
-            onPressed: _busy ? () {} : _save,
+            onPressed: _busy ? null : _save,
           ),
         ),
       ],
