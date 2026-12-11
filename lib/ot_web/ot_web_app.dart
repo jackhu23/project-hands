@@ -62,7 +62,10 @@ class _OtWebAppState extends State<OtWebApp> {
     GoRouterState next,
     GoRouter router,
   ) async {
-    if (!_unsaved.value) return const Allow();
+    // Same page (the Plan tab link, Edit Plan): nothing is left behind.
+    if (!_unsaved.value || next.uri.path == current.uri.path) {
+      return const Allow();
+    }
     final leave = await showDialog<bool>(
       context: _navigator.currentContext!,
       builder: (context) => AlertDialog(

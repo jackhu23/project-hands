@@ -78,7 +78,7 @@ void main() {
 
     await save(tester);
     expect(history(backend), hasLength(1));
-    expect(history(backend).single.plan.items, [item(1, 10)]);
+    expect(history(backend).single.plan.items, [item(2, 10)]);
     expect(history(backend).single.plan.weekdays, hasLength(7));
   });
 
@@ -218,7 +218,70 @@ void main() {
     });
   });
 
+  group('limits', () {
+    testWidgets('Trials stop at 30 and runs at 5', (tester) async {
+      final backend = withPlan([item(2, 20)]);
+      await open(tester, backend);
+      await tester.enterText(find.byKey(const ValueKey('trials')), '31');
+      await tester.pumpAndSettle();
+      expect(saveEnabled(tester), isFalse);
+      await tester.enterText(find.byKey(const ValueKey('trials')), '30');
+      await tester.pumpAndSettle();
+      expect(saveEnabled(tester), isTrue);
+
+      for (var n = 0; n < 6; n++) {
+        await tester.tap(find.byKey(const ValueKey('runs-plus')));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('×5'), findsOneWidget);
+      await save(tester);
+      expect(history(backend).last.plan.items, [item(2, 30, runs: 5)]);
+    });
+
+    testWidgets('a Plan with no Plan days cannot be saved', (tester) async {
+      await open(tester, withPlan());
+      for (var d = 1; d <= 7; d++) {
+        await tapKey(tester, 'day-$d');
+      }
+      expect(saveEnabled(tester), isFalse);
+      await tapKey(tester, 'day-3');
+      expect(saveEnabled(tester), isTrue);
+    });
+  });
+
+  testWidgets('saving updates the Plan count in the header', (tester) async {
+    await open(tester, withPlan());
+    Finder pill(String n) => find.byWidgetPredicate(
+      (w) =>
+          w is Text &&
+          w.data == n &&
+          w.style?.fontSize == 12 &&
+          w.style?.letterSpacing == null,
+    );
+    expect(pill('3'), findsOneWidget);
+    await tapKey(tester, 'remove');
+    await save(tester);
+    expect(pill('1'), findsOneWidget);
+    expect(pill('3'), findsNothing);
+  });
+
   group('leaving with unsaved changes', () {
+    testWidgets('links to the same page do not ask, or disarm the guard', (
+      tester,
+    ) async {
+      await open(tester, withPlan());
+      await tapKey(tester, 'remove');
+      for (final link in ['Plan', 'Edit Plan']) {
+        await tester.tap(find.text(link));
+        await tester.pumpAndSettle();
+        expect(find.text('Leave without saving?'), findsNothing, reason: link);
+      }
+
+      await tester.tap(find.text('Runs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave without saving?'), findsOneWidget);
+    });
+
     testWidgets('asks first; Stay keeps the edits, Leave drops them', (
       tester,
     ) async {

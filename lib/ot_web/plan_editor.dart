@@ -20,7 +20,7 @@ const _days = [
 
 const _newItem = (
   exercise: balloonTouch,
-  difficultyLevel: 1,
+  difficultyLevel: 2,
   trials: 10,
   runs: 1,
 );
@@ -233,7 +233,7 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trialsBad = item.trials < 1;
+    final trialsBad = item.trials < 1 || item.trials > maxTrials;
     final bad =
         trialsBad || item.difficultyLevel < 1 || item.difficultyLevel > 4;
     return CallbackShortcuts(
@@ -331,7 +331,7 @@ class _ItemRow extends StatelessWidget {
                     style: HandsText.webInput,
                     decoration: webInputDecoration().copyWith(
                       isDense: true,
-                      errorText: trialsBad ? '1 or more' : null,
+                      errorText: trialsBad ? '1 to $maxTrials' : null,
                       errorStyle: HandsText.webError.copyWith(fontSize: 11),
                     ),
                     onChanged: (t) => onChanged(
@@ -370,14 +370,16 @@ class _ItemRow extends StatelessWidget {
                       key: const ValueKey('runs-plus'),
                       label: 'More runs',
                       icon: plusIcon,
-                      onTap: () => onChanged(
-                        (i) => (
-                          exercise: i.exercise,
-                          difficultyLevel: i.difficultyLevel,
-                          trials: i.trials,
-                          runs: i.runs + 1,
-                        ),
-                      ),
+                      onTap: item.runs >= maxRuns
+                          ? null
+                          : () => onChanged(
+                              (i) => (
+                                exercise: i.exercise,
+                                difficultyLevel: i.difficultyLevel,
+                                trials: i.trials,
+                                runs: i.runs + 1,
+                              ),
+                            ),
                     ),
                   ],
                 ),

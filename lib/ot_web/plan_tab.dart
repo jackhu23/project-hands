@@ -4,6 +4,7 @@ import '../cloud/cloud_backend.dart';
 import '../models.dart';
 import '../plan_rules.dart';
 import '../theme.dart';
+import 'ot_shell.dart';
 import 'plan_editor.dart';
 import 'web_parts.dart';
 
@@ -71,12 +72,15 @@ class _PlanTabState extends State<PlanTab> {
 
   Future<void> _save() async {
     final plan = _draft!;
+    final reload = OtShell.reloader(context);
     setState(() => _saving = true);
     try {
       await widget.backend.setPlan(widget.patient.patientId, plan);
       if (!mounted) return;
       setState(() => _saved = plan);
       widget.unsaved.value = false;
+      await reload();
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Plan saved')));
     } on CloudException {
@@ -154,8 +158,8 @@ class _PlanTabState extends State<PlanTab> {
                           _saveError ??
                               (valid
                                   ? 'Unsaved changes'
-                                  : 'Levels run from 1 to 4 and Trials must '
-                                        'be at least 1'),
+                                  : 'Level 1 to 4, Trials 1 to 30, runs 1 to 5, '
+                                        'and at least one Plan day'),
                           style: HandsText.webError,
                         ),
                       ),
