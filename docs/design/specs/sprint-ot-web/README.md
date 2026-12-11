@@ -67,7 +67,7 @@ The main flow this sprint must support end to end:
 | T6 | Un-pair dialog (OT only) | `images/tablet/T6-unpair.png` |
 | T7 | Practice tab with Plan shortcuts | `images/tablet/T7-practice-plan.png` |
 
-### OT web app (desktop, designed at 1440 wide, must hold up at 1280)
+### OT web app (desktop, designed at 1440 wide, must hold up at 1280 and reflow down to about 768; layout rules in 02 §0)
 
 | ID | Screen | Image |
 |---|---|---|

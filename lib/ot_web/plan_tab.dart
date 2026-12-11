@@ -130,65 +130,55 @@ class _PlanTabState extends State<PlanTab> {
     }
     final dirty = draft != saved;
     final valid = planIsValid(draft);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 24,
+    final editor = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 20,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 20,
-            children: [
-              PlanEditor(
-                key: ValueKey(_generation),
-                initial: saved,
-                onChanged: _edited,
-              ),
-              if (dirty)
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: HandsColors.pinkPill,
-                    borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-                  ),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _saveError ??
-                              (valid
-                                  ? 'Unsaved changes'
-                                  : 'Level 1 to 4, Trials 1 to 30, runs 1 to 5, '
-                                        'and at least one Plan day'),
-                          style: HandsText.webError,
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: _saving ? null : _discard,
-                        child: const Text('Discard'),
-                      ),
-                      Opacity(
-                        opacity: valid && !_saving ? 1 : 0.5,
-                        child: GradientButton(
-                          label: 'Save Plan',
-                          onPressed: valid && !_saving ? _save : null,
-                        ),
-                      ),
-                    ],
+        PlanEditor(
+          key: ValueKey(_generation),
+          initial: saved,
+          onChanged: _edited,
+        ),
+        if (dirty)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: HandsColors.pinkPill,
+              borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                Expanded(
+                  child: Text(
+                    _saveError ??
+                        (valid
+                            ? 'Unsaved changes'
+                            : 'Level 1 to 4, Trials 1 to 30, runs 1 to 5, '
+                                  'and at least one Plan day'),
+                    style: HandsText.webError,
                   ),
                 ),
-            ],
+                OutlinedButton(
+                  onPressed: _saving ? null : _discard,
+                  child: const Text('Discard'),
+                ),
+                Opacity(
+                  opacity: valid && !_saving ? 1 : 0.5,
+                  child: GradientButton(
+                    label: 'Save Plan',
+                    onPressed: valid && !_saving ? _save : null,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        SizedBox(
-          width: 280,
-          child: PlanPreview(
-            plan: draft,
-            firstName: widget.patient.fullName.split(' ').first,
-          ),
-        ),
       ],
     );
+    final preview = PlanPreview(
+      plan: draft,
+      firstName: widget.patient.fullName.split(' ').first,
+    );
+    return SideColumn(main: editor, side: preview, sideWidth: 280, gap: 24);
   }
 }

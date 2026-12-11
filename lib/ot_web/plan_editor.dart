@@ -159,8 +159,9 @@ class _PlanEditorState extends State<PlanEditor> {
               header: true,
               child: Text('Plan days', style: HandsText.webStateTitle),
             ),
-            Row(
+            Wrap(
               spacing: 10,
+              runSpacing: 10,
               children: [
                 for (var d = 1; d <= 7; d++)
                   _DayToggle(
@@ -200,6 +201,14 @@ class _Headings extends StatelessWidget {
         ),
       ),
     );
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < _wideRowW + _rowChrome
+          ? const SizedBox.shrink()
+          : _headings(h),
+    );
+  }
+
+  Widget _headings(Widget Function(String, {double? w}) h) {
     return ExcludeSemantics(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12 + 20 + 8, 0, 12, 0),
@@ -221,6 +230,16 @@ class _Headings extends StatelessWidget {
 const _levelW = 152.0;
 const _trialsW = 64.0;
 const _runsW = 108.0;
+
+/// The inline row's fixed parts: grip (20), the three columns, remove (34)
+/// and the gaps between its six children, plus a least width for the exercise.
+const _wideRowW = 20 + _levelW + _trialsW + _runsW + 34 + 5 * 8 + 110.0;
+
+/// What an item row's container takes off its width: 12 padding and a 1 px
+/// border on each side.
+const _rowChrome = 26.0;
+
+/// Item rows narrower than [_wideRowW] stack their controls under the exercise.
 
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
@@ -261,10 +280,9 @@ class _ItemRow extends StatelessWidget {
               color: bad ? HandsColors.red : HandsColors.border,
             ),
           ),
-          child: Row(
-            spacing: 8,
-            children: [
-              ReorderableDragStartListener(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final grip = ReorderableDragStartListener(
                 index: index,
                 child: Semantics(
                   label: 'Reorder Plan item ${index + 1}',
@@ -275,8 +293,8 @@ class _ItemRow extends StatelessWidget {
                     child: lineIcon(_gripIcon, HandsColors.inkMuted, 20),
                   ),
                 ),
-              ),
-              Expanded(
+              );
+              final exercise = Expanded(
                 child: Semantics(
                   label: 'Exercise',
                   child: DropdownButton<String>(
@@ -304,8 +322,8 @@ class _ItemRow extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-              SizedBox(
+              );
+              final level = SizedBox(
                 width: _levelW,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -325,8 +343,8 @@ class _ItemRow extends StatelessWidget {
                       ),
                   ],
                 ),
-              ),
-              SizedBox(
+              );
+              final trials = SizedBox(
                 width: _trialsW,
                 child: Semantics(
                   label: 'Trials',
@@ -351,8 +369,8 @@ class _ItemRow extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              SizedBox(
+              );
+              final runs = SizedBox(
                 width: _runsW,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -390,15 +408,35 @@ class _ItemRow extends StatelessWidget {
                     ),
                   ],
                 ),
-              ),
-              _RoundButton(
+              );
+              final remove = _RoundButton(
                 key: const ValueKey('remove'),
                 label: 'Remove Plan item ${index + 1}',
                 icon: closeIcon,
                 filled: true,
                 onTap: onRemove,
-              ),
-            ],
+              );
+              // Too narrow for one line: the controls wrap under the exercise.
+              if (box.maxWidth < _wideRowW) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    Row(spacing: 8, children: [grip, exercise, remove]),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [level, trials, runs],
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                spacing: 8,
+                children: [grip, exercise, level, trials, runs, remove],
+              );
+            },
           ),
         ),
       ),

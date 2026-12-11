@@ -390,6 +390,23 @@ void main() {
     expect(location(tester), '/patients/new');
   });
 
+  testWidgets(
+    'a typed name and the leave guard survive a resize across 1200 px',
+    (tester) async {
+      await open(tester, three());
+      await typeName(tester, 'Ada');
+
+      for (final width in [1100.0, 768.0, 1440.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpAndSettle();
+        expect(find.text('Ada'), findsOneWidget, reason: '$width');
+      }
+      await tester.tap(inSidebar(find.text('Evelyn Hart')));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave without saving?'), findsOneWidget);
+    },
+  );
+
   testWidgets('Cancel goes back without saving', (tester) async {
     final backend = three();
     await open(tester, backend);

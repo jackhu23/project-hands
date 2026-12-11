@@ -243,7 +243,7 @@ class _Header extends StatelessWidget {
           const Divider(height: 1, color: HandsColors.border),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
+            child: Wrap(
               children: [
                 for (final MapEntry(key: path, value: (label, icon))
                     in patientTabs.entries)
@@ -277,7 +277,13 @@ class _Header extends StatelessWidget {
       spacing: 6,
       children: [
         lineIcon(icon, ink, 14),
-        Text(text, style: HandsText.webChip.copyWith(color: ink)),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: HandsText.webChip.copyWith(color: ink),
+          ),
+        ),
       ],
     ),
   );
@@ -321,6 +327,7 @@ class _Tab extends StatelessWidget {
             ),
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
               lineIcon(icon, ink, 18),

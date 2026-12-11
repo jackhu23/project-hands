@@ -168,12 +168,18 @@ class _OtShellState extends State<OtShell> {
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
+        // One tree at every width, so a resize keeps the page's state; below
+        // webNarrowBelow the sidebar just gets narrower.
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Tab goes through the whole sidebar before the page.
             FocusTraversalGroup(
               child: PatientSidebar(
+                width:
+                    MediaQuery.sizeOf(context).width < HandsSizes.webNarrowBelow
+                    ? HandsSizes.webSidebarNarrowW
+                    : HandsSizes.webSidebarW,
                 ot: _ot,
                 patients: data?.patients,
                 loading: data == null && !_failed && _slow,
@@ -231,6 +237,7 @@ class _Loaded extends InheritedWidget {
 class PatientSidebar extends StatefulWidget {
   const PatientSidebar({
     super.key,
+    required this.width,
     required this.ot,
     required this.patients,
     required this.loading,
@@ -248,6 +255,7 @@ class PatientSidebar extends StatefulWidget {
   final CloudBackend backend;
   final PhotoSource photoSource;
   final ValueChanged<OtDetails> onDetailsSaved;
+  final double width;
   final OtDetails? ot;
   final List<PatientListRow>? patients;
 
@@ -359,7 +367,7 @@ class _PatientSidebarState extends State<PatientSidebar> {
       container: true,
       explicitChildNodes: true,
       child: Container(
-        width: HandsSizes.webSidebarW,
+        width: widget.width,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         decoration: const BoxDecoration(gradient: HandsGradients.brandVertical),
         child: Column(
@@ -492,7 +500,13 @@ class _PatientSidebarState extends State<PatientSidebar> {
       spacing: 8,
       children: [
         lineIcon(plusIcon, HandsColors.white, 18),
-        Text('Add Patient', style: HandsText.webRowName.copyWith(fontSize: 16)),
+        Flexible(
+          child: Text(
+            'Add Patient',
+            overflow: TextOverflow.ellipsis,
+            style: HandsText.webRowName.copyWith(fontSize: 16),
+          ),
+        ),
       ],
     ),
   );
@@ -627,6 +641,8 @@ class _PatientRow extends StatelessWidget {
                       children: [
                         Text.rich(_marked(p.fullName, query), style: nameStyle),
                         Text.rich(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           TextSpan(
                             children: [
                               _marked(p.patientId, query),
@@ -640,6 +656,8 @@ class _PatientRow extends StatelessWidget {
                         ),
                         Text(
                           facts.active,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: facts.inactive
                               ? subStyle.copyWith(
                                   color: warn,

@@ -12,6 +12,10 @@ import 'package:hands/ot_web/main.dart';
 import 'package:hands/ot_web/ot_web_app.dart';
 import 'package:hands/ot_web/ot_shell.dart';
 import 'package:hands/ot_web/patient_facts.dart';
+import 'package:hands/ot_web/patient_page.dart';
+import 'package:hands/ot_web/note_tab.dart';
+import 'package:hands/ot_web/plan_editor.dart';
+import 'package:hands/ot_web/web_parts.dart';
 import 'package:hands/profile/photo_source.dart';
 import 'package:hands/theme.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -173,6 +177,182 @@ Future<void> visit(WidgetTester tester, String location) async {
 }
 
 void main() {
+  group('reflow', () {
+    Future<void> resize(WidgetTester tester, double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+    }
+
+    final routes = {
+      for (final tab in ['runs', 'plan', 'profile', 'note'])
+        '/patients/P-001/$tab': 'the $tab tab',
+      '/patients/new': 'Add Patient',
+    };
+    for (final width in [1280.0, 1199.0, 1100.0, 800.0, 768.0]) {
+      for (final MapEntry(key: route, value: name) in routes.entries) {
+        testWidgets('$name has no overflow at $width px', (tester) async {
+          await pumpApp(
+            tester,
+            demoBackend()..signedIn = true,
+            at: route,
+            size: Size(width, 900),
+          );
+
+          // An overflow is reported as an exception while laying out.
+          expect(tester.takeException(), isNull);
+          if (route.contains('P-001')) {
+            for (final tab in patientTabs.values) {
+              expect(find.text(tab.$1), findsWidgets);
+            }
+          }
+        });
+      }
+
+      testWidgets('the Run summary has no overflow at $width px', (
+        tester,
+      ) async {
+        final backend = demoBackend()..signedIn = true;
+        final id = backend.patientsById['P-001']!.runs.keys.first;
+        await pumpApp(
+          tester,
+          backend,
+          at: '/patients/P-001/runs/$id',
+          size: Size(width, 900),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('BALLOONS POPPED'), findsOne);
+      });
+    }
+
+    testWidgets('the sidebar narrows beside the page instead of moving', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/runs');
+      final sidebar = find.byType(PatientSidebar);
+      final page = find.byType(PatientPage);
+      expect(tester.getSize(sidebar).width, HandsSizes.webSidebarW);
+
+      for (final width in [1199.0, 1100.0, 768.0]) {
+        await resize(tester, width);
+        expect(tester.getSize(sidebar).width, 240.0);
+        expect(
+          tester.getTopRight(sidebar).dx,
+          lessThanOrEqualTo(tester.getTopLeft(page).dx),
+        );
+      }
+    });
+
+    testWidgets('search text and focus survive a resize', (tester) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/runs');
+      await tester.enterText(search, 'Ros');
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 3'), findsOne);
+
+      await resize(tester, 1100);
+      await resize(tester, 1440);
+
+      expect(find.text('1 of 3'), findsOne);
+      expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    });
+
+    testWidgets('unsaved Plan edits survive a resize across 760 px', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/plan');
+      await tester.tap(find.text('Add Plan item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unsaved changes'), findsOne);
+
+      for (final width in [1100.0, 800.0, 1100.0, 1440.0]) {
+        await resize(tester, width);
+        expect(find.text('Unsaved changes'), findsOne, reason: '$width');
+        expect(
+          find.text('No Plan yet. Add the first Plan item.'),
+          findsNothing,
+          reason: '$width',
+        );
+      }
+    });
+
+    testWidgets('a Plan item keeps its row and headings at 1280 px', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        three(),
+        at: '/patients/P-001/plan',
+        size: const Size(1280, 900),
+      );
+      await tester.tap(find.text('Add Plan item'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('DIFFICULTY LEVEL'), findsOne);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('trials'))).dy,
+        lessThan(tester.getBottomLeft(find.text('Balloon Touch')).dy + 20),
+      );
+    });
+
+    testWidgets('the Plan preview drops below the editor under 760 px', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/plan');
+      final editor = find.byType(PlanEditor);
+      final preview = find.byType(PlanPreview);
+      expect(
+        tester.getTopLeft(preview).dy,
+        lessThan(tester.getBottomLeft(editor).dy),
+      );
+
+      await resize(tester, 800);
+
+      expect(
+        tester.getTopLeft(preview).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(editor).dy),
+      );
+    });
+
+    testWidgets('a note being typed keeps its text and focus across 760 px', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/note');
+      final field = find
+          .descendant(
+            of: find.byType(NoteTab),
+            matching: find.byType(TextField),
+          )
+          .first;
+      await tester.enterText(field, 'Squeeze the ball daily');
+      await tester.pumpAndSettle();
+      EditableText editable() => tester.widget(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      );
+      expect(editable().focusNode.hasFocus, isTrue);
+
+      await resize(tester, 800);
+
+      expect(editable().controller.text, 'Squeeze the ball daily');
+      expect(editable().focusNode.hasFocus, isTrue);
+      // The preview is below its card.
+      final eyebrow = find.text('PREVIEW · ON THE TABLET').first;
+      expect(
+        tester.getTopLeft(eyebrow).dx,
+        tester.getTopLeft(find.byType(NoteTab)).dx,
+      );
+    });
+
+    testWidgets('Save appointment stays at the right of its row', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/note');
+      final save = find.text('Save appointment');
+      final before = tester.getTopRight(save).dx;
+      final card = find.ancestor(of: save, matching: find.byType(WebCard));
+      expect(tester.getTopRight(card.first).dx - before, lessThan(60));
+    });
+  });
+
   testWidgets('a signed-out visitor to a Patient page sees Sign in', (
     tester,
   ) async {

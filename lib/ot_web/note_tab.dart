@@ -197,33 +197,26 @@ class _NoteTabState extends State<NoteTab> {
     );
   }
 
-  Widget _withPreview(Widget card, Widget preview) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 20,
-    children: [
-      Expanded(child: card),
-      SizedBox(
-        width: 340,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            Text('PREVIEW · ON THE TABLET', style: HandsText.webEyebrow),
-            // The tablet's bezel.
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: HandsColors.white,
-                border: Border.all(color: HandsColors.tealDeep, width: 8),
-                borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-              ),
-              child: preview,
-            ),
-          ],
+  Widget _withPreview(Widget card, Widget preview) {
+    final tablet = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Text('PREVIEW · ON THE TABLET', style: HandsText.webEyebrow),
+        // The tablet's bezel.
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: HandsColors.white,
+            border: Border.all(color: HandsColors.tealDeep, width: 8),
+            borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+          ),
+          child: preview,
         ),
-      ),
-    ],
-  );
+      ],
+    );
+    return SideColumn(main: card, side: tablet, sideWidth: 340, gap: 20);
+  }
 
   Widget _noteCard(String first) {
     final saved = _saved;
@@ -351,8 +344,11 @@ class _NoteTabState extends State<NoteTab> {
             ),
           ],
         ),
-        Row(
+        Wrap(
           spacing: 16,
+          runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton(
               onPressed: _busy ? null : _clearAppointment,
@@ -361,17 +357,17 @@ class _NoteTabState extends State<NoteTab> {
                 style: HandsText.webLabel.copyWith(color: HandsColors.tealDeep),
               ),
             ),
-            Expanded(
-              child: Semantics(
+            // No empty message, so no stray gap before Save appointment.
+            if ((_past && _edited) || (_apptMessage ?? '').isNotEmpty)
+              Semantics(
                 liveRegion: true,
                 child: _past && _edited
                     ? Text(
                         'Pick a time in the future.',
                         style: HandsText.webError,
                       )
-                    : Text(_apptMessage ?? '', style: HandsText.webHint),
+                    : Text(_apptMessage!, style: HandsText.webHint),
               ),
-            ),
             Opacity(
               opacity: _canSaveAppointment ? 1 : 0.6,
               child: GradientButton(

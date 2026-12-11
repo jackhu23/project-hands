@@ -33,29 +33,18 @@ class ProfileTab extends StatelessWidget {
   final PhotoSource photoSource;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 20,
-    children: [
-      Expanded(
-        child: _ProfileForm(
-          backend: backend,
-          row: row,
-          photoSource: photoSource,
-        ),
-      ),
-      SizedBox(
-        width: 340,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
-          children: [
-            _SetupPin(backend: backend, patientId: row.profile.patientId),
-            _TabletCard(paired: row.paired),
-          ],
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => SideColumn(
+    main: _ProfileForm(backend: backend, row: row, photoSource: photoSource),
+    side: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        _SetupPin(backend: backend, patientId: row.profile.patientId),
+        _TabletCard(paired: row.paired),
+      ],
+    ),
+    sideWidth: 340,
+    gap: 20,
   );
 }
 
