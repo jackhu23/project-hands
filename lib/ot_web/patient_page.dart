@@ -4,11 +4,14 @@ import 'package:intl/intl.dart';
 
 import '../cloud/cloud_backend.dart';
 import '../models.dart';
+import '../profile/photo_source.dart';
 import '../theme.dart';
 import '../widgets/line_icon.dart';
+import 'note_tab.dart';
 import 'ot_shell.dart';
 import 'patient_facts.dart';
 import 'plan_tab.dart';
+import 'profile_tab.dart';
 import 'web_parts.dart';
 
 /// The Patient page's tabs, by their path segment; Runs is the default.
@@ -29,12 +32,16 @@ class PatientPage extends StatelessWidget {
     required this.onViewed,
     required this.backend,
     required this.unsaved,
+    this.photoSource,
   });
 
   final CloudBackend backend;
 
   /// Whether the open tab has edits that leaving would lose.
   final ValueNotifier<bool> unsaved;
+
+  /// Where Profile gets a new photo; the device gallery if null.
+  final PhotoSource? photoSource;
 
   final String patientId;
 
@@ -59,17 +66,30 @@ class PatientPage extends StatelessWidget {
     onViewed(patientId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 24,
+      spacing: 20,
       children: [
         _Header(row: row, tab: tab),
-        if (tab == 'plan')
-          PlanTab(
+        switch (tab) {
+          'profile' => ProfileTab(
+            key: ValueKey(patientId),
+            backend: backend,
+            row: row,
+            photoSource: photoSource ?? DevicePhotoSource(),
+          ),
+          'note' => NoteTab(
+            key: ValueKey(patientId),
+            backend: backend,
+            row: row,
+          ),
+          'plan' => PlanTab(
             // A new Patient is a new editor.
             key: ValueKey(patientId),
             backend: backend,
             patient: row.profile,
             unsaved: unsaved,
           ),
+          _ => const SizedBox.shrink(),
+        },
       ],
     );
   }

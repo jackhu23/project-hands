@@ -151,6 +151,7 @@ class _OtWebAppState extends State<OtWebApp> {
             onViewed: (id) => _lastViewed = id,
             backend: widget.backend,
             unsaved: _unsaved,
+            photoSource: widget.photoSource,
           ),
         ),
       ),
