@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/models.dart';
+import 'package:hands/ot_web/web_parts.dart';
 import 'package:hands/profile/photo_source.dart';
 
 import 'ot_web_test.dart' show dana, inSidebar, patient, pumpApp, three;
@@ -54,6 +55,20 @@ Future<void> pickNextMonth15(WidgetTester tester, String field) async {
   await tester.tap(find.text('OK'));
   await settle(tester);
 }
+
+/// Whether the picker field with this label has the keyboard focus.
+bool focused(WidgetTester tester, String label) => tester
+    .widget<EditableText>(
+      find.descendant(
+        of: find.ancestor(
+          of: find.bySemanticsLabel(label),
+          matching: find.byType(PickerField),
+        ),
+        matching: find.byType(EditableText),
+      ),
+    )
+    .focusNode
+    .hasFocus;
 
 void main() {
   group('Profile tab', () {
@@ -129,6 +144,27 @@ void main() {
         expect(find.byType(DatePickerDialog), findsOne);
         await tap(tester, 'Cancel');
       }
+    });
+
+    testWidgets('Tab goes straight from field to field', (tester) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/profile');
+      // Tapping focuses Birthday; Cancel closes the picker it opened.
+      await tester.tap(find.bySemanticsLabel('Birthday'));
+      await settle(tester);
+      await tap(tester, 'Cancel');
+      expect(focused(tester, 'Birthday'), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focused(tester, 'Start date'), isTrue);
+    });
+
+    testWidgets('a field keeps its focus after OK in the picker', (
+      tester,
+    ) async {
+      await pumpApp(tester, three(), at: '/patients/P-001/profile');
+      await pickDay15(tester, 'Birthday');
+      expect(focused(tester, 'Birthday'), isTrue);
     });
 
     testWidgets('Show reveals the PIN for 30 seconds', (tester) async {
@@ -263,6 +299,24 @@ void main() {
       await tester.ensureVisible(find.text('Save appointment'));
       await tap(tester, 'Save appointment');
       expect(backend.patientsById['P-001']!.nextAppointment, isNull);
+    });
+
+    testWidgets('a saved appointment that has passed can still be changed', (
+      tester,
+    ) async {
+      final backend = three();
+      backend.patientsById['P-001']!.nextAppointment = DateTime.now().subtract(
+        const Duration(days: 2),
+      );
+      await pumpApp(tester, backend, at: '/patients/P-001/note');
+
+      await tester.tap(find.bySemanticsLabel('Date'));
+      await settle(tester);
+      expect(find.byType(DatePickerDialog), findsOne);
+      expect(tester.takeException(), isNull);
+      await tap(tester, 'Cancel');
+      // Nothing changed yet, so no warning.
+      expect(find.text('Pick a time in the future.'), findsNothing);
     });
 
     testWidgets('a failed load says so and Try again reloads', (tester) async {

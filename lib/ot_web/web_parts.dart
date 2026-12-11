@@ -259,8 +259,9 @@ class WebField extends StatelessWidget {
   );
 }
 
-/// A read-only field showing [text] that opens a picker on tap.
-class PickerField extends StatelessWidget {
+/// A read-only field showing [text] that opens a picker on tap, Enter or
+/// Space.
+class PickerField extends StatefulWidget {
   const PickerField(
     this.label, {
     super.key,
@@ -275,11 +276,32 @@ class PickerField extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<PickerField> createState() => _PickerFieldState();
+}
+
+class _PickerFieldState extends State<PickerField> {
+  // A controller, not a new key, so the field keeps focus when text changes.
+  late final _controller = TextEditingController(text: widget.text);
+
+  @override
+  void didUpdateWidget(PickerField old) {
+    super.didUpdateWidget(old);
+    _controller.text = widget.text;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => WebField(
-    label,
-    // The key makes the field show new text.
+    widget.label,
     Focus(
-      // Enter and Space open it, as a button would.
+      // Only to catch keys from the field, never a Tab stop of its own.
+      canRequestFocus: false,
+      skipTraversal: true,
       onKeyEvent: (_, event) {
         final key = event.logicalKey;
         if (event is! KeyDownEvent ||
@@ -287,19 +309,18 @@ class PickerField extends StatelessWidget {
                 key != LogicalKeyboardKey.space)) {
           return KeyEventResult.ignored;
         }
-        onTap();
+        widget.onTap();
         return KeyEventResult.handled;
       },
-      child: TextFormField(
-        key: ValueKey(text),
-        initialValue: text,
+      child: TextField(
+        controller: _controller,
         readOnly: true,
-        onTap: onTap,
+        onTap: widget.onTap,
         style: HandsText.webInput,
         decoration: webInputDecoration(
           suffix: Padding(
             padding: const EdgeInsets.all(14),
-            child: lineIcon(icon, HandsColors.ink, 20),
+            child: lineIcon(widget.icon, HandsColors.ink, 20),
           ),
         ),
       ),

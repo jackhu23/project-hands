@@ -328,7 +328,7 @@ class _SetupPinState extends State<_SetupPin> {
     if (ok != true || !mounted) return;
     try {
       final pin = await widget.backend.resetSetupPin(widget.patientId);
-      if (!mounted) return;
+      if (!mounted) return await reload();
       _hide?.cancel();
       setState(() {
         _pin = null;

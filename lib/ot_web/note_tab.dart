@@ -34,6 +34,9 @@ class _NoteTabState extends State<NoteTab> {
   String? _apptMessage;
   bool _busy = false;
 
+  /// The OT changed the appointment, so a past one is worth a warning.
+  bool _edited = false;
+
   String get _id => widget.row.profile.patientId;
 
   @override
@@ -135,13 +138,21 @@ class _NoteTabState extends State<NoteTab> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
+    final first = DateTime(now.year, now.month, now.day);
+    final saved = _date ?? now;
     final d = await showDatePicker(
       context: context,
-      initialDate: _date ?? now,
-      firstDate: DateTime(now.year, now.month, now.day),
+      // A saved appointment may have passed.
+      initialDate: saved.isBefore(first) ? first : saved,
+      firstDate: first,
       lastDate: DateTime(now.year + 2),
     );
-    if (d != null) setState(() => _date = d);
+    if (d != null) {
+      setState(() {
+        _date = d;
+        _edited = true;
+      });
+    }
   }
 
   Future<void> _pickTime() async {
@@ -149,7 +160,12 @@ class _NoteTabState extends State<NoteTab> {
       context: context,
       initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0),
     );
-    if (t != null) setState(() => _time = t);
+    if (t != null) {
+      setState(() {
+        _time = t;
+        _edited = true;
+      });
+    }
   }
 
   @override
@@ -348,7 +364,7 @@ class _NoteTabState extends State<NoteTab> {
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                child: _past
+                child: _past && _edited
                     ? Text(
                         'Pick a time in the future.',
                         style: HandsText.webError,
