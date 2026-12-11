@@ -323,7 +323,9 @@ void main() {
     expect(find.text('STEP 2 · SET UP YOUR RUN'), findsOneWidget);
   });
 
-  testWidgets('pull-to-refresh calls the refresh hook', (tester) async {
+  testWidgets('opening Home and pulling down call the refresh hook', (
+    tester,
+  ) async {
     await pumpApp(tester, db, _size);
     var calls = 0;
     final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
@@ -338,11 +340,12 @@ void main() {
       ),
     );
     await settle(tester);
+    expect(calls, 1);
 
     await tester.fling(find.text("Today's plan"), const Offset(0, 300), 1000);
     await settle(tester);
 
-    expect(calls, 1);
+    expect(calls, 2);
   });
 
   testWidgets('the offline note shows while the last sync failed', (

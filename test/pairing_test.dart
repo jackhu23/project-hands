@@ -206,6 +206,27 @@ void main() {
     expect(find.bySemanticsLabel('My profile, Evelyn'), findsOneWidget);
   });
 
+  testWidgets('Pairing a fresh tablet downloads the Patient\'s past runs', (
+    tester,
+  ) async {
+    final backend = unpairedFake();
+    backend.patientsById['P-001']!.runs
+      ..['r1'] = endedRun('r1')
+      ..['r2'] = endedRun('r2', start: DateTime(2026, 12, 9, 10));
+    final db = await pumpLaunch(tester, backend);
+
+    await enter(tester, '1', '482913');
+    await tapText(tester, 'Continue');
+    await tapText(tester, 'Pair');
+    await tester.pump(const Duration(seconds: 2));
+
+    expect([for (final r in await db.runs()) r.run.id], ['r2', 'r1']);
+    expect(
+      await db.select(db.touchSamples).get(),
+      hasLength(endedRun('r1').touchSamples.length * 2),
+    );
+  });
+
   testWidgets('going back from the confirmation returns to step 1', (
     tester,
   ) async {

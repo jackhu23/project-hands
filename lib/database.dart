@@ -267,10 +267,18 @@ class HandsDatabase extends _$HandsDatabase {
   });
 
   /// Replaces the cache of what the OT sets with [state], for the Patient
-  /// this tablet is paired to.
+  /// this tablet is paired to, except a photo changed here after the
+  /// cloud's: the latest change wins (ADR 0003).
   Future<void> cachePatientState(PatientState state) => transaction(() async {
     final p = state.profile;
     final id = p.patientId;
+    final held = await (select(
+      patientProfiles,
+    )..where((r) => r.patientId.equals(id))).getSingleOrNull();
+    final heldAt = held?.photoChangedAt;
+    final keepHeld =
+        heldAt != null &&
+        (p.photoChangedAt == null || heldAt.isAfter(p.photoChangedAt!));
     for (final table in _otSetTables) {
       await delete(table).go();
     }
@@ -286,8 +294,8 @@ class HandsDatabase extends _$HandsDatabase {
           fullName: p.fullName,
           birthday: p.birthday,
           startDate: p.startDate,
-          photo: p.photo,
-          photoChangedAt: p.photoChangedAt,
+          photo: keepHeld ? held!.photo : p.photo,
+          photoChangedAt: keepHeld ? heldAt : p.photoChangedAt,
         ),
       );
       for (final (i, v) in state.planHistory.indexed) {
@@ -343,6 +351,23 @@ class HandsDatabase extends _$HandsDatabase {
         ),
       );
     });
+  });
+
+  /// Stores the Patient's recorded history as downloaded on Pairing; runs
+  /// already here are left as they are, as ended runs never change.
+  Future<void> cacheRuns(List<RecordedRun> runs) => batch((b) {
+    for (final r in runs) {
+      b.insertAll(sessions, [r.session], mode: InsertMode.insertOrIgnore);
+      b.insertAll(exerciseRuns, [r.run], mode: InsertMode.insertOrIgnore);
+      b.insertAll(trials, r.trials, mode: InsertMode.insertOrIgnore);
+      b.insertAll(pauses, r.pauses, mode: InsertMode.insertOrIgnore);
+      b.insertAll(actions, r.actions, mode: InsertMode.insertOrIgnore);
+      b.insertAll(
+        touchSamples,
+        r.touchSamples,
+        mode: InsertMode.insertOrIgnore,
+      );
+    }
   });
 
   /// What the OT set for the paired Patient, as last cached, or null before

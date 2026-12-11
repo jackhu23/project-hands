@@ -12,6 +12,7 @@ import 'package:hands/profile/profile_data.dart';
 import 'package:hands/profile/profile_screen.dart';
 import 'package:hands/theme.dart';
 
+import 'cloud_download_test.dart' show evelynFake;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -175,6 +176,28 @@ void main() {
       },
     );
 
+    profileTest('a new photo reaches the cloud', (tester) async {
+      final photos = FakePhotos()..taken = Uint8List.fromList([7, 7, 7]);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      final fake = evelynFake();
+      await pumpProfileOn(tester, db, photos, fake);
+
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+
+      expect(fake.patientsById['P-001']!.profile.photo, [7, 7, 7]);
+    });
+
     profileTest('a gallery photo replaces the old one', (tester) async {
       final photos = FakePhotos()..chosen = Uint8List.fromList([5, 5]);
       await pumpProfile(tester, photos);
@@ -315,13 +338,15 @@ Future<void> pumpProfileOn(
   WidgetTester tester,
   HandsDatabase db, [
   FakePhotos? photos,
+  FakeCloudBackend? backend,
 ]) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: handsTheme,
       home: ProfileScreen(
         database: db,
-        backend: FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
+        backend:
+            backend ?? FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
         photos: photos ?? FakePhotos(),
       ),
     ),

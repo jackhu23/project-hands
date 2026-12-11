@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../cloud/cloud_backend.dart';
+import '../cloud/cloud_download.dart';
 import '../database.dart';
 import '../models.dart';
 import '../pairing/unpair_dialog.dart';
@@ -97,7 +99,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final photo = await (choice
           ? _photos.takePhoto()
           : _photos.chooseFromGallery());
-      if (photo != null) await widget.database.savePhoto(photo);
+      if (photo != null) {
+        await widget.database.savePhoto(photo);
+        // Uploads in the background; a failure retries on the next refresh.
+        unawaited(CloudDownload(widget.database, widget.backend).refresh());
+      }
     } on CameraDenied {
       messenger.showSnackBar(
         const SnackBar(
