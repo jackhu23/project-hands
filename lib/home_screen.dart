@@ -16,6 +16,7 @@ import 'theme.dart';
 import 'therapist/my_therapist_screen.dart';
 import 'todays_plan.dart';
 import 'widgets/line_icon.dart';
+import 'widgets/dashed_border.dart';
 
 // Red line icons from the Home mockup (docs/design/reference_mockups).
 const _balloonIcon =
@@ -773,7 +774,7 @@ class _ExerciseCard extends StatelessWidget {
       ),
       child: placeholder
           ? CustomPaint(
-              foregroundPainter: _DashedBorder(),
+              foregroundPainter: DashedBorder(),
               child: Semantics(hint: 'Not available yet', child: content),
             )
           : Material(
@@ -786,29 +787,4 @@ class _ExerciseCard extends StatelessWidget {
             ),
     );
   }
-}
-
-class _DashedBorder extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = HandsColors.borderStrong
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = HandsSizes.dashedBorderW;
-    final outline = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(HandsSizes.dashedBorderW / 2),
-          const Radius.circular(HandsSizes.radiusCard),
-        ),
-      );
-    for (final metric in outline.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += HandsSizes.dash * 2) {
-        canvas.drawPath(metric.extractPath(d, d + HandsSizes.dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) => false;
 }

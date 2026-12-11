@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../models.dart';
+import '../plan_rules.dart';
 import 'cloud_backend.dart';
 
 /// One Patient as the fake holds them; tests seed and inspect these.
@@ -13,6 +14,10 @@ class FakePatient {
   final List<PlanVersion> planHistory = [];
   OtNote? otNote;
   DateTime? nextAppointment;
+
+  /// A tablet is paired to this Patient, besides the one the backend itself
+  /// is paired to; for seeding Patient lists.
+  bool paired = false;
 
   /// Uploaded runs by Exercise Run ID.
   final Map<String, RecordedRun> runs = {};
@@ -238,7 +243,7 @@ class FakeCloudBackend implements CloudBackend {
       for (final MapEntry(key: id, value: p) in patientsById.entries)
         (
           profile: _copyProfile(p.profile),
-          paired: pairedPatientId == id,
+          paired: pairedPatientId == id || p.paired,
           planHistory: [...p.planHistory],
           runs: [for (final r in _oldestFirst(p.runs.values)) r.run],
         ),
@@ -251,8 +256,13 @@ class FakeCloudBackend implements CloudBackend {
     required DateTime birthday,
     required DateTime startDate,
     Uint8List? photo,
+    Plan? plan,
   }) async {
     await _otCall();
+    // Checked before anything is made, so a bad Plan creates no Patient.
+    if (plan != null && !planIsValid(plan)) {
+      throw const CloudException(CloudFailure.denied);
+    }
     final last = patientsById.keys
         .map((id) => id.startsWith('P-') ? int.tryParse(id.substring(2)) : null)
         .nonNulls
@@ -266,7 +276,11 @@ class FakeCloudBackend implements CloudBackend {
       photoChangedAt: photo == null ? null : DateTime.now(),
     );
     final pin = _newPin();
-    patientsById[profile.patientId] = FakePatient(profile, setupPin: pin);
+    final patient = FakePatient(profile, setupPin: pin);
+    if (plan != null) {
+      patient.planHistory.add((effectiveFrom: DateTime.now(), plan: plan));
+    }
+    patientsById[profile.patientId] = patient;
     return (profile: _copyProfile(profile), setupPin: pin);
   }
 

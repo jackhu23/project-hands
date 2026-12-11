@@ -10,10 +10,18 @@ import '../plan_rules.dart';
 import '../profile/photo_source.dart';
 import '../theme.dart';
 import '../todays_plan.dart';
+import '../widgets/dashed_border.dart';
 import '../widgets/line_icon.dart';
 import 'ot_shell.dart';
 import 'plan_editor.dart';
 import 'web_parts.dart';
+
+const _checkIcon =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+/// What Add Patient hands to Patient added: the Create Patient result, so
+/// the one-time setup PIN needs no second fetch and is gone on reload.
+typedef AddedPatient = ({PatientProfile profile, String setupPin, Plan? plan});
 
 final _dateFormat = DateFormat('MM/dd/yyyy');
 
@@ -51,6 +59,9 @@ class AddPatientPage extends StatefulWidget {
 
 class _AddPatientPageState extends State<AddPatientPage> {
   final _name = TextEditingController();
+  final _nameFocus = FocusNode();
+  final _birthdayFocus = FocusNode();
+  final _planFocus = FocusNode();
   DateTime? _birthday;
   DateTime _start = _today();
   Uint8List? _photo;
@@ -78,6 +89,9 @@ class _AddPatientPageState extends State<AddPatientPage> {
   void dispose() {
     widget.unsaved.value = false;
     _name.dispose();
+    _nameFocus.dispose();
+    _birthdayFocus.dispose();
+    _planFocus.dispose();
     super.dispose();
   }
 
@@ -107,8 +121,10 @@ class _AddPatientPageState extends State<AddPatientPage> {
     final name = _name.text.trim();
     final birthday = _birthday;
     setState(() {
-      _nameError = name.length < 2 || name.length > 80
+      _nameError = name.length < 2
           ? 'Enter their full name.'
+          : name.length > 80
+          ? 'Full name can be at most 80 characters.'
           : null;
       _birthdayError = birthday == null ? 'Enter their birthday.' : null;
       _planError = _planOn && !planIsValid(_plan)
@@ -118,7 +134,10 @@ class _AddPatientPageState extends State<AddPatientPage> {
           : null;
       _saveError = null;
     });
-    if (_nameError != null || birthday == null || _planError != null) return;
+    // Focus goes to the first error, so a keyboard or screen reader finds it.
+    if (_nameError != null) return _nameFocus.requestFocus();
+    if (birthday == null) return _birthdayFocus.requestFocus();
+    if (_planError != null) return _planFocus.requestFocus();
     final reload = OtShell.reloader(context);
     final router = GoRouter.of(context);
     setState(() => _busy = true);
@@ -128,19 +147,18 @@ class _AddPatientPageState extends State<AddPatientPage> {
         birthday: birthday,
         startDate: _start,
         photo: _photo,
+        plan: _planOn ? _plan : null,
       );
       final id = created.profile.patientId;
-      if (_planOn) {
-        try {
-          await widget.backend.setPlan(id, _plan);
-        } on CloudException {
-          // The Patient exists now, so go on; Patient added offers the Plan.
-        }
-      }
+      final AddedPatient added = (
+        profile: created.profile,
+        setupPin: created.setupPin,
+        plan: _planOn ? _plan : null,
+      );
       widget.onAdded(id);
       await reload();
       widget.unsaved.value = false;
-      router.go('/patients/$id/added');
+      router.go('/patients/$id/added', extra: added);
     } on CloudException {
       if (mounted) {
         setState(
@@ -153,13 +171,18 @@ class _AddPatientPageState extends State<AddPatientPage> {
     }
   }
 
-  Widget _error(String? text) => text == null
+  Widget _error(String? text, {FocusNode? focus}) => text == null
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(text, style: HandsText.webError),
+          child: Focus(
+            focusNode: focus,
+            canRequestFocus: focus != null,
+            skipTraversal: true,
+            child: Semantics(
+              liveRegion: true,
+              child: Text(text, style: HandsText.webError),
+            ),
           ),
         );
 
@@ -211,11 +234,19 @@ class _AddPatientPageState extends State<AddPatientPage> {
                       children: [
                         WebField(
                           'Full name',
+                          required: true,
                           TextField(
                             controller: _name,
+                            focusNode: _nameFocus,
                             style: HandsText.webInput,
                             decoration: webInputDecoration().copyWith(
-                              hintText: 'First and last name',
+                              // Out of the semantics label, as in search.
+                              hint: ExcludeSemantics(
+                                child: Text(
+                                  'First and last name',
+                                  style: HandsText.webHint,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -232,6 +263,8 @@ class _AddPatientPageState extends State<AddPatientPage> {
                             children: [
                               PickerField(
                                 'Birthday',
+                                required: true,
+                                focusNode: _birthdayFocus,
                                 text: _birthday == null
                                     ? 'mm/dd/yyyy'
                                     : _dateFormat.format(_birthday!),
@@ -240,7 +273,12 @@ class _AddPatientPageState extends State<AddPatientPage> {
                                   final d = await _pick(
                                     _birthday ?? DateTime(1950),
                                     DateTime(1900),
-                                    today,
+                                    // In the past, so not today.
+                                    DateTime(
+                                      today.year,
+                                      today.month,
+                                      today.day - 1,
+                                    ),
                                   );
                                   if (d == null) return;
                                   setState(() => _birthday = d);
@@ -289,34 +327,36 @@ class _AddPatientPageState extends State<AddPatientPage> {
               ),
               // shortcut: Choose file only, no drag and drop, no 5 MB limit
               // or square crop; add them with the real photo upload (#77).
-              Container(
-                width: 300,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: HandsColors.zebra,
-                  borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-                  border: Border.all(color: HandsColors.borderControl),
-                ),
-                child: Column(
-                  spacing: 12,
-                  children: [
-                    ListenableBuilder(
-                      listenable: _name,
-                      builder: (_, _) =>
-                          Avatar(name: _name.text, photo: _photo, size: 140),
-                    ),
-                    Text('Add a photo', style: HandsText.webLabel),
-                    Text(
-                      'Helps Patients recognise their own tablet. They can '
-                      'change it later.',
-                      style: HandsText.webHint.copyWith(fontSize: 14),
-                      textAlign: TextAlign.center,
-                    ),
-                    OutlinedButton(
-                      onPressed: _busy ? null : _choosePhoto,
-                      child: Text('Choose file', style: HandsText.webLabel),
-                    ),
-                  ],
+              CustomPaint(
+                foregroundPainter: DashedBorder(),
+                child: Container(
+                  width: 300,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: HandsColors.zebra,
+                    borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+                  ),
+                  child: Column(
+                    spacing: 12,
+                    children: [
+                      ListenableBuilder(
+                        listenable: _name,
+                        builder: (_, _) =>
+                            Avatar(name: _name.text, photo: _photo, size: 140),
+                      ),
+                      Text('Add a photo', style: HandsText.webLabel),
+                      Text(
+                        'Helps Patients recognise their own tablet. They can '
+                        'change it later.',
+                        style: HandsText.webHint.copyWith(fontSize: 14),
+                        textAlign: TextAlign.center,
+                      ),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _choosePhoto,
+                        child: Text('Choose file', style: HandsText.webLabel),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -371,7 +411,7 @@ class _AddPatientPageState extends State<AddPatientPage> {
                     _edited();
                   },
                 ),
-                _error(_planError),
+                _error(_planError, focus: _planFocus),
               ],
             ],
           ),
@@ -400,9 +440,17 @@ class _AddPatientPageState extends State<AddPatientPage> {
                 ),
               ),
               if (_saveError != null)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(_saveError!, style: HandsText.webError),
+                Flexible(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(_saveError!, style: HandsText.webError),
+                  ),
+                ),
+              if (_busy)
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 3),
                 ),
               OutlinedButton(
                 onPressed: _busy
@@ -430,55 +478,33 @@ class _AddPatientPageState extends State<AddPatientPage> {
 }
 
 /// W3 Patient added: the new Patient ID and setup PIN, and how to pair.
-class PatientAddedPage extends StatefulWidget {
-  const PatientAddedPage({
-    super.key,
-    required this.backend,
-    required this.patientId,
-  });
+/// [added] is what Add Patient handed over; without it (a reload or a link)
+/// the PIN is not shown, as it is shown once.
+class PatientAddedPage extends StatelessWidget {
+  const PatientAddedPage({super.key, required this.patientId, this.added});
 
-  final CloudBackend backend;
   final String patientId;
-
-  @override
-  State<PatientAddedPage> createState() => _PatientAddedPageState();
-}
-
-class _PatientAddedPageState extends State<PatientAddedPage> {
-  String? _pin;
-  bool _failed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() => _failed = false);
-    try {
-      final pin = await widget.backend.setupPin(widget.patientId);
-      if (mounted) setState(() => _pin = pin);
-    } on CloudException {
-      if (mounted) setState(() => _failed = true);
-    }
-  }
+  final AddedPatient? added;
 
   @override
   Widget build(BuildContext context) {
+    // The list may not have the new Patient yet, if reloading it failed.
     final row = OtShell.of(context).patients
-        .where((p) => p.profile.patientId == widget.patientId)
+        .where((p) => p.profile.patientId == patientId)
         .firstOrNull;
-    if (row == null) {
+    final added = this.added;
+    final p = added?.profile ?? row?.profile;
+    if (p == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) context.go('/');
       });
       return const SizedBox.shrink();
     }
-    final p = row.profile;
-    final plan = row.planHistory.lastOrNull?.plan;
-    final pin = _pin;
-    final id = widget.patientId;
+    final plan = added != null ? added.plan : row?.planHistory.lastOrNull?.plan;
+    final pin = added?.setupPin;
+    final paired = row?.paired ?? false;
+    final id = patientId;
+    final runs = plan?.items.fold(0, (n, i) => n + i.runs) ?? 0;
     Widget tile(String label, String value) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -514,6 +540,16 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
           child: Row(
             spacing: 14,
             children: [
+              Container(
+                width: 64,
+                height: 64,
+                padding: const EdgeInsets.all(18),
+                decoration: const BoxDecoration(
+                  color: HandsColors.onTealFill,
+                  shape: BoxShape.circle,
+                ),
+                child: lineIcon(_checkIcon, HandsColors.white, 28),
+              ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -545,19 +581,17 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
               tile(
                 'SETUP PIN',
                 pin == null
-                    ? (_failed ? "Couldn't load" : '••• •••')
+                    ? '••• •••'
                     : '${pin.substring(0, 3)} ${pin.substring(3)}',
               ),
             ],
           ),
         ),
-        if (_failed)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: _load,
-              child: Text('Try again', style: HandsText.webLabel),
-            ),
+        if (pin == null)
+          Text(
+            'The setup PIN is shown once, when a Patient is added. Open '
+            'their Profile to show it again, or use Reset PIN for a new one.',
+            style: HandsText.webHint,
           ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -566,58 +600,71 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
             Expanded(
               child: WebCard(
                 padding: const EdgeInsets.all(28),
-                child: Column(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 16,
+                  spacing: 24,
                   children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Pair their tablet',
-                        style: HandsText.webStateTitle.copyWith(fontSize: 24),
-                      ),
-                    ),
-                    for (final (n, (title, sub)) in const [
-                      (
-                        'Open HANDS on their tablet',
-                        'The setup screen appears the first time.',
-                      ),
-                      (
-                        'Type the Patient ID and Setup PIN',
-                        'Use the large number pad on screen.',
-                      ),
-                      (
-                        'Check the name, then tap Pair',
-                        "The tablet shows their Today's plan right away.",
-                      ),
-                    ].indexed)
-                      Row(
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 12,
+                        spacing: 16,
                         children: [
-                          CircleAvatar(
-                            radius: 14,
-                            backgroundColor: HandsColors.tealDeep,
+                          Semantics(
+                            header: true,
                             child: Text(
-                              '${n + 1}',
-                              style: HandsText.webLabel.copyWith(
-                                color: HandsColors.white,
+                              'Pair their tablet',
+                              style: HandsText.webStateTitle.copyWith(
+                                fontSize: 24,
                               ),
                             ),
                           ),
-                          Expanded(
-                            child: Column(
+                          for (final (n, (title, sub)) in const [
+                            (
+                              'Open HANDS on their tablet',
+                              'The setup screen appears the first time.',
+                            ),
+                            (
+                              'Type the Patient ID and Setup PIN',
+                              'Use the large number pad on screen.',
+                            ),
+                            (
+                              'Check the name, then tap Pair',
+                              "The tablet shows their Today's plan right away.",
+                            ),
+                          ].indexed)
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 12,
                               children: [
-                                Text(title, style: HandsText.webLabel),
-                                Text(sub, style: HandsText.webHint),
+                                CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: HandsColors.tealDeep,
+                                  child: Text(
+                                    '${n + 1}',
+                                    style: HandsText.webLabel.copyWith(
+                                      color: HandsColors.white,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(title, style: HandsText.webLabel),
+                                      Text(sub, style: HandsText.webHint),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
+                          // shortcut: no Print setup card. Flutter web draws
+                          // to a canvas, so window.print would print the
+                          // whole app; add a print stylesheet page instead.
                         ],
                       ),
-                    // shortcut: no Print setup card yet; add the print
-                    // stylesheet when the clinic wants paper cards.
+                    ),
+                    ExcludeSemantics(child: _TabletIllustration(id)),
                   ],
                 ),
               ),
@@ -635,14 +682,35 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
                       spacing: 6,
                       children: [
                         Text('TABLET STATUS', style: HandsText.webEyebrow),
-                        // shortcut: read once, not polled every 5 s; poll
-                        // once the cloud backend is real (#77).
-                        Text(
-                          row.paired ? 'Tablet paired' : 'Waiting for pairing…',
-                          style: HandsText.webLabel,
+                        Row(
+                          spacing: 12,
+                          children: [
+                            if (paired)
+                              lineIcon(_checkIcon, HandsColors.tealDeep, 20)
+                            else
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  value: 0.25,
+                                  strokeWidth: 3,
+                                ),
+                              ),
+                            // shortcut: read when the page opens, not polled
+                            // every 5 s; poll once the cloud backend is
+                            // real (#77).
+                            Expanded(
+                              child: Text(
+                                paired
+                                    ? 'Tablet paired'
+                                    : 'Waiting for pairing…',
+                                style: HandsText.webLabel,
+                              ),
+                            ),
+                          ],
                         ),
                         Text(
-                          row.paired
+                          paired
                               ? 'Their tablet is set up.'
                               : 'Reload this page to see when the tablet is '
                                     'paired.',
@@ -668,9 +736,8 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
                               style: HandsText.webLabel,
                             ),
                           Text(
-                            plan.weekdays.length == 7
-                                ? 'every day'
-                                : '${plan.weekdays.length} days a week',
+                            '×$runs run${runs == 1 ? '' : 's'} · '
+                            '${plan.weekdays.length == 7 ? 'every day' : '${plan.weekdays.length} days a week'}',
                             style: HandsText.webHint.copyWith(fontSize: 14),
                           ),
                         ],
@@ -709,6 +776,116 @@ class _PatientAddedPageState extends State<PatientAddedPage> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The tablet's setup screen with the Patient ID filled in, as W3 shows it.
+class _TabletIllustration extends StatelessWidget {
+  const _TabletIllustration(this.patientId);
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget label(String t) => Text(
+      t,
+      style: HandsText.webEyebrow.copyWith(
+        fontSize: 8,
+        letterSpacing: 0.5,
+        color: HandsColors.ink,
+      ),
+    );
+    return Container(
+      width: 300,
+      height: 190,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: HandsColors.ink,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Row(
+          children: [
+            Container(
+              width: 96,
+              padding: const EdgeInsets.all(10),
+              alignment: Alignment.centerLeft,
+              decoration: const BoxDecoration(
+                gradient: HandsGradients.brandVertical,
+              ),
+              child: Text(
+                'Set up this\ntablet',
+                style: HandsText.webEyebrow.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 0,
+                  color: HandsColors.white,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                color: HandsColors.white,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    label('PATIENT ID'),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: HandsColors.tealDeep),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        patientId,
+                        style: HandsText.webLabel.copyWith(fontSize: 11),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    label('SETUP PIN'),
+                    Row(
+                      spacing: 4,
+                      children: [
+                        for (var i = 0; i < 6; i++)
+                          Container(
+                            width: 14,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: HandsColors.borderControl,
+                              ),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Container(
+                      height: 16,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: HandsGradients.brandButton,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                      child: Text(
+                        'Continue',
+                        style: HandsText.webLabel.copyWith(
+                          fontSize: 8,
+                          color: HandsColors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -240,19 +240,25 @@ InputDecoration webInputDecoration({Widget? suffix}) => InputDecoration(
 
 /// A label above an input, which carries the label for screen readers.
 class WebField extends StatelessWidget {
-  const WebField(this.label, this.field, {super.key});
+  const WebField(this.label, this.field, {super.key, this.required = false});
 
   final String label;
   final Widget field;
+
+  /// Shows a * and tells screen readers the field is required.
+  final bool required;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ExcludeSemantics(child: Text(label, style: HandsText.webLabel)),
+      ExcludeSemantics(
+        child: Text(required ? '$label *' : label, style: HandsText.webLabel),
+      ),
       const SizedBox(height: 8),
       Semantics(
         label: label,
+        isRequired: required ? true : null,
         child: SizedBox(height: HandsSizes.webInputH, child: field),
       ),
     ],
@@ -268,9 +274,13 @@ class PickerField extends StatefulWidget {
     required this.text,
     required this.icon,
     required this.onTap,
+    this.required = false,
+    this.focusNode,
   });
 
   final String label;
+  final bool required;
+  final FocusNode? focusNode;
   final String text;
   final String icon;
   final VoidCallback onTap;
@@ -298,6 +308,7 @@ class _PickerFieldState extends State<PickerField> {
   @override
   Widget build(BuildContext context) => WebField(
     widget.label,
+    required: widget.required,
     Focus(
       // Only to catch keys from the field, never a Tab stop of its own.
       canRequestFocus: false,
@@ -314,6 +325,7 @@ class _PickerFieldState extends State<PickerField> {
       },
       child: TextField(
         controller: _controller,
+        focusNode: widget.focusNode,
         readOnly: true,
         onTap: widget.onTap,
         style: HandsText.webInput,

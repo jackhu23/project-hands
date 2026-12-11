@@ -606,6 +606,10 @@ void main() {
         patient('P-004', 'Ana Ruiz'),
       ])..signedIn = true;
       final p = backend.patientsById;
+      // Everyone but Marcus has a tablet.
+      for (final id in ['P-001', 'P-003', 'P-004']) {
+        p[id]!.paired = true;
+      }
       p['P-001']!.planHistory.add((effectiveFrom: longAgo, plan: everyDay));
       p['P-001']!.runs['e1'] = run('e1', today());
       p['P-002']!.runs['m1'] = run(
@@ -633,7 +637,7 @@ void main() {
       await pumpApp(tester, seeded(), at: '/patients/P-001/runs');
 
       expect(inSidebar(find.text('P-001 · 1 of 3 done today')), findsOne);
-      expect(inSidebar(find.text('P-002 · No plan')), findsOne);
+      expect(inSidebar(find.text('P-002 · Not paired yet')), findsOne);
       expect(inSidebar(find.text('P-003 · Rest day')), findsOne);
       expect(inSidebar(find.text('P-004 · All done today')), findsOne);
       expect(rowLabel(tester, 'Ana Ruiz'), contains('1-day streak'));

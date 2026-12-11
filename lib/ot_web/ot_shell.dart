@@ -632,7 +632,7 @@ class _PatientRow extends StatelessWidget {
                               _marked(p.patientId, query),
                               TextSpan(
                                 text:
-                                    ' · ${isNew ? 'Not paired yet' : facts.today}',
+                                    ' · ${row.paired ? facts.today : 'Not paired yet'}',
                               ),
                             ],
                           ),

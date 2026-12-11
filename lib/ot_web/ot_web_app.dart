@@ -155,8 +155,14 @@ class _OtWebAppState extends State<OtWebApp> {
           state,
           PatientAddedPage(
             key: ValueKey(state.pathParameters['id']),
-            backend: widget.backend,
             patientId: state.pathParameters['id']!,
+            // Null after a reload or on a link: the PIN is shown once.
+            added: switch (state.extra) {
+              final AddedPatient a
+                  when a.profile.patientId == state.pathParameters['id'] =>
+                a,
+              _ => null,
+            },
           ),
         ),
       ),
