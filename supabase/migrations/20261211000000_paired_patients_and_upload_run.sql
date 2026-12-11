@@ -30,6 +30,10 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  -- An unfinished copy would make the ended one a skipped repeat.
+  if recorded #>> '{run,outcome}' is null then
+    raise exception 'Only an ended Exercise Run is uploaded';
+  end if;
   insert into public.sessions
   select * from jsonb_populate_record(null::public.sessions, recorded -> 'session')
   on conflict do nothing;

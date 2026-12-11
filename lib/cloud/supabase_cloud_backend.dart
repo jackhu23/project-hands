@@ -126,6 +126,14 @@ class SupabaseCloudBackend implements CloudBackend {
     AuthException() => CloudFailure.denied,
     PostgrestException(code: 'PGRST301' || 'PGRST303') =>
       CloudFailure.sessionEnded,
+    // The database unavailable, a statement timeout, or a gateway error
+    // (whose HTTP status postgrest puts in code): try later.
+    PostgrestException(
+      code: 'PGRST000' || 'PGRST001' || 'PGRST002' || 'PGRST003' || '57014',
+    ) =>
+      CloudFailure.offline,
+    PostgrestException(:final code?) when RegExp(r'^5\d\d$').hasMatch(code) =>
+      CloudFailure.offline,
     PostgrestException() => CloudFailure.denied,
     FunctionException(status: 401) => CloudFailure.sessionEnded,
     // A server error or rate limit: as with no connection, try later.

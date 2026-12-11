@@ -491,6 +491,10 @@ begin
     'tablet 1 can''t upload its run again';
   assert rls_test.affected(format('select public.upload_run(%L)', mixed)) = 0,
     'tablet 1 adds a Trial to P-902''s run';
+  assert rls_test.affected(format('select public.upload_run(%L)', jsonb_set(jsonb_set(
+    jsonb_set(run, '{session,id}', '"s5"'), '{run,id}', '"r5"'),
+    '{run,outcome}', 'null'))) = 0,
+    'tablet 1 uploads a run that hasn''t ended';
   reset role;
   perform rls_test.sign_in('bbbbbbbb-0000-0000-0000-000000000002');
   assert rls_test.affected(format('select public.upload_run(%L)',
@@ -502,7 +506,7 @@ begin
     jsonb_set(jsonb_set(run, '{session,id}', '"s6"'), '{run,id}', '"r6"'))) = 0,
     'OT A uploads a run';
   reset role;
-  assert (select count(*) from public.sessions where id in ('s6', 's7', 's8', 's9')) = 1,
+  assert (select count(*) from public.sessions where id in ('s5', 's6', 's7', 's8', 's9')) = 1,
     'a refused upload left a Session behind';
   assert (select count(*) from public.exercise_runs where id = 'r9') = 1;
   assert (select count(*) from public.trials where id in ('t8', 't9')) = 1;

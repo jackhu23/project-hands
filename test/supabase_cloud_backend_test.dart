@@ -10,7 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'fake_cloud_backend_test.dart' show endedRun;
 
 // The Supabase backend itself talks to the network and is checked by hand
-// (tool/supabase_check.dart); these cover the pure mapping it relies on.
+// (tool/supabase_check_test.dart); these cover the pure mapping it relies on.
 void main() {
   final run = endedRun('r1', start: DateTime(2026, 12, 8, 9, 12, 0, 123, 456));
 
@@ -84,6 +84,12 @@ void main() {
       TimeoutException('slow'): offline,
       const PostgrestException(message: '', code: 'PGRST301'): ended,
       const PostgrestException(message: '', code: '42501'): denied,
+      // A gateway error puts the HTTP status in code.
+      const PostgrestException(message: '', code: '503'): offline,
+      const PostgrestException(message: '', code: 'PGRST000'): offline,
+      const PostgrestException(message: '', code: 'PGRST003'): offline,
+      const PostgrestException(message: '', code: '57014'): offline,
+      const PostgrestException(message: '', code: 'PGRST116'): denied,
       const FunctionsFetchException(): offline,
       const FunctionsHttpException(status: 401): ended,
       const FunctionsHttpException(status: 403): denied,
