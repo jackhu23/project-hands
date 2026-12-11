@@ -38,8 +38,8 @@ abstract final class HandsColors {
   static const inkMuted = Color(0xFF3F5966); // secondary text
   static const white = Color(0xFFFFFFFF);
   static const panel = Color(0xFFE5EBEE); // highlighted card, track backgrounds
-  // Loading bones, lighter than panel.
-  static const skeleton = Color(0xFFEFEFEF);
+  // Loading bones: the initials avatar fill, so skeletons match the avatars.
+  static const skeleton = panel;
   static const border = Color(0xFFD4DEE3); // card borders
   static const borderStrong = Color(0xFF8FA9B4); // highlighted or dashed card
   static const borderControl = Color(0xFFC5D3DA); // unselected chips
@@ -520,7 +520,7 @@ const _skeletonConfig = SkeletonizerConfigData(effectResolver: _skeletonEffect);
 
 PaintingEffect _skeletonEffect(Brightness _) => const ShimmerEffect(
   baseColor: HandsColors.skeleton,
-  highlightColor: Color(0xFFF7F7F7),
+  highlightColor: Color(0xFFF7FAFB), // panel's cool tint, lighter
 );
 
 /// MaterialApp.builder: Skeletonizer bones use [HandsColors.skeleton].

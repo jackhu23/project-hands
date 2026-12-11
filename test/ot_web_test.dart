@@ -356,7 +356,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.bySemanticsLabel('Loading'), findsOne);
     expect(inSidebar(find.text('…')), findsOne);
-    // Bones are the lighter skeleton grey, not the panel fill.
+    // Bones are the skeleton fill.
     bool fill(Color c) => find
         .descendant(
           of: find.bySemanticsLabel('Loading'),
@@ -369,7 +369,6 @@ void main() {
         .evaluate()
         .isNotEmpty;
     expect(fill(HandsColors.skeleton), isTrue);
-    expect(fill(HandsColors.panel), isFalse);
     final effect = SkeletonizerConfig.maybeOf(
       tester.element(find.byType(Scaffold).first),
     )!.resolveEffect(Brightness.light);
