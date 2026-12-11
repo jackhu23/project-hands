@@ -125,15 +125,14 @@ void main() {
 
     await tablet.pair(patientId, pin);
     expect(await tablet.pairedPatient(), patientId);
-    expect((await ot.patientState(patientId)).paired, isTrue);
-    expect(
-      (await tablet.patientState(patientId)).ot.fullName,
-      'Dana Whitfield',
-    );
+    final mine = await tablet.patientState(patientId);
+    expect(mine.ot.fullName, 'Dana Whitfield');
+    expect(mine.otNote?.text, 'Second note');
     await expectLater(
       tablet.patientState('P-001'),
       throwsFailure(CloudFailure.denied),
     );
+    expect((await ot.patientState(patientId)).paired, isTrue);
   });
 
   test('uploading the same run twice leaves one copy', () async {
@@ -154,17 +153,23 @@ void main() {
   });
 
   test('the newest photo wins', () async {
-    final newer = DateTime.now().subtract(const Duration(minutes: 1));
-    final other = img.encodeJpg(img.Image(width: 8, height: 8));
-    await tablet.setPatientPhoto(patientId, photo, newer);
+    // The photo from Add Patient is dated when it was created.
+    final before = (await ot.patientState(patientId)).profile;
+    final older = img.encodeJpg(img.Image(width: 8, height: 8));
     await tablet.setPatientPhoto(
       patientId,
-      other,
-      newer.subtract(const Duration(days: 1)),
+      older,
+      before.photoChangedAt!.subtract(const Duration(days: 1)),
     );
-    final profile = (await ot.patientState(patientId)).profile;
-    expect(profile.photo, photo);
-    expect(profile.photoChangedAt, newer);
+    expect((await ot.patientState(patientId)).profile, before);
+
+    final newer = img.encodeJpg(img.Image(width: 6, height: 6));
+    await tablet.setPatientPhoto(
+      patientId,
+      newer,
+      before.photoChangedAt!.add(const Duration(seconds: 1)),
+    );
+    expect((await ot.patientState(patientId)).profile.photo, newer);
   });
 
   test('being offline is its own error', () async {
