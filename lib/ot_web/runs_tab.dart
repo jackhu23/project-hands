@@ -21,6 +21,10 @@ import 'web_parts.dart';
 /// Runs per page of the table before Show more.
 const _pageSize = 50;
 
+/// The Accuracy over time chart's scroll view.
+@visibleForTesting
+const chartKey = ValueKey('accuracy-chart');
+
 /// The accuracy chart's columns.
 const _chartRuns = 30;
 
@@ -108,6 +112,9 @@ class _LoadedState extends State<_Loaded> {
   int? _level;
   int _shown = _pageSize;
 
+  /// What had focus when the panel opened, to return it on close.
+  FocusNode? _opener;
+
   String get _base => '/patients/${widget.patientId}/runs';
 
   @override
@@ -126,7 +133,15 @@ class _LoadedState extends State<_Loaded> {
   void _syncPanel() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
     final open = widget.data.ready && widget.runId != null;
-    if (open != _panel.isShowing) open ? _panel.show() : _panel.hide();
+    if (open == _panel.isShowing) return;
+    if (open) {
+      _opener = FocusManager.instance.primaryFocus;
+      _panel.show();
+    } else {
+      if (_opener?.context != null) _opener!.requestFocus();
+      _opener = null;
+      _panel.hide();
+    }
   });
 
   /// Where each Miss lifted off, from the run's last Touch Sample per Miss.
@@ -322,6 +337,9 @@ class _LoadedState extends State<_Loaded> {
             ],
           ),
           SingleChildScrollView(
+            key: chartKey,
+            // Starts at the newest runs.
+            reverse: true,
             scrollDirection: Axis.horizontal,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -329,6 +347,7 @@ class _LoadedState extends State<_Loaded> {
               children: [
                 for (final (run, a) in points)
                   _Bar(
+                    key: ValueKey(run.id),
                     label:
                         '${DateFormat('MMM d').format(run.startedAt)}, '
                         'level ${run.difficultyLevel}, '
@@ -356,35 +375,42 @@ class _LoadedState extends State<_Loaded> {
       spacing: 16,
       children: [
         _planCard(runs),
-        InkWell(
-          onTap: () => context.go('/patients/${widget.patientId}/note'),
-          borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: HandsColors.panel,
-              borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-            ),
-            child: Row(
-              spacing: 14,
-              children: [
-                lineIcon(calendarIcon, HandsColors.tealDeep, 22),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('NEXT APPOINTMENT', style: HandsText.cardEyebrow),
-                      Text(
-                        appointment == null
-                            ? 'No appointment set'
-                            : DateFormat('EEE, MMM d · h:mm a')
-                                  .format(appointment.toLocal()),
-                        style: HandsText.webLabel,
-                      ),
-                    ],
+        Semantics(
+          button: true,
+          child: InkWell(
+            onTap: () => context.go('/patients/${widget.patientId}/note'),
+            borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: HandsColors.panel,
+                borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+              ),
+              child: Row(
+                spacing: 14,
+                children: [
+                  lineIcon(calendarIcon, HandsColors.tealDeep, 22),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('NEXT APPOINTMENT', style: HandsText.cardEyebrow),
+                        Text(
+                          appointment == null
+                              ? 'No appointment set'
+                              : DateFormat('EEE, MMM d · h:mm a')
+                                    .format(appointment.toLocal()),
+                          style: HandsText.webLabel,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  const Icon(
+                    Icons.chevron_right,
+                    color: HandsColors.borderStrong,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -504,13 +530,16 @@ class _LoadedState extends State<_Loaded> {
           },
           Align(
             alignment: Alignment.centerLeft,
-            child: InkWell(
-              onTap: () => context.go('/patients/${widget.patientId}/plan'),
-              child: Text(
-                plan == null ? 'Set a Plan' : 'Edit Plan · $days',
-                style: HandsText.webLabel.copyWith(
-                  color: HandsColors.tealLink,
-                  decoration: TextDecoration.underline,
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () => context.go('/patients/${widget.patientId}/plan'),
+                child: Text(
+                  plan == null ? 'Set a Plan' : 'Edit Plan · $days',
+                  style: HandsText.webLabel.copyWith(
+                    color: HandsColors.tealLink,
+                    decoration: TextDecoration.underline,
+                  ),
                 ),
               ),
             ),
@@ -568,6 +597,7 @@ class _Kpi extends StatelessWidget {
 
 class _Bar extends StatelessWidget {
   const _Bar({
+    super.key,
     required this.label,
     required this.value,
     required this.color,
@@ -633,7 +663,7 @@ class _RunPanel extends StatefulWidget {
 }
 
 class _RunPanelState extends State<_RunPanel> {
-  final _focus = FocusNode(debugLabel: 'Run summary');
+  final _focus = FocusNode(debugLabel: 'Run summary', skipTraversal: true);
 
   @override
   void initState() {
@@ -658,6 +688,9 @@ class _RunPanelState extends State<_RunPanel> {
         : widget.runs[j].run.id;
   }
 
+  VoidCallback? _stepper(int by) =>
+      _step(by) == null ? null : () => _go(_step(by));
+
   void _go(String? id) {
     if (id != null) widget.onOpen(id);
   }
@@ -677,8 +710,8 @@ class _RunPanelState extends State<_RunPanel> {
     return KeyEventResult.handled;
   }
 
-  Widget _nav(String tooltip, IconData icon, String? to) => IconButton(
-    onPressed: to == null ? null : () => widget.onOpen(to),
+  Widget _nav(String tooltip, IconData icon, VoidCallback? onTap) => IconButton(
+    onPressed: onTap,
     tooltip: tooltip,
     color: HandsColors.white,
     disabledColor: HandsColors.onTealLine,
@@ -695,40 +728,45 @@ class _RunPanelState extends State<_RunPanel> {
     // Closing hides the portal a frame after the URL changes.
     if (widget.runId == null) return const SizedBox.shrink();
     final width = min(780.0, MediaQuery.sizeOf(context).width);
-    return Focus(
-      focusNode: _focus,
-      onKeyEvent: _onKey,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
-              child: const ColoredBox(color: Color(0x73000000)),
+    // The scope keeps Tab inside; the barrier blocks the page for pointers
+    // and screen readers.
+    return FocusScope(
+      child: Focus(
+        focusNode: _focus,
+        onKeyEvent: _onKey,
+        child: Stack(
+          children: [
+            ModalBarrier(
+              color: const Color(0x73000000),
+              onDismiss: widget.onClose,
+              semanticsLabel: 'Close run summary',
             ),
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: width,
-              child: RunSummaryScreen(
-                // A new run loads afresh.
-                key: ValueKey(widget.runId),
-                runs: () async => widget.runs,
-                missLiftOffs: widget.missLiftOffs,
-                runId: widget.runId!,
-                backLabel: 'Close',
-                onBack: widget.onClose,
-                headerTrailing: Row(
-                  spacing: 8,
-                  children: [
-                    _nav('Newer run', Icons.chevron_left, _step(-1)),
-                    _nav('Older run', Icons.chevron_right, _step(1)),
-                  ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: width,
+                child: RunSummaryScreen(
+                  // A new run loads afresh.
+                  key: ValueKey(widget.runId),
+                  runs: () async => widget.runs,
+                  missLiftOffs: widget.missLiftOffs,
+                  runId: widget.runId!,
+                  panel: true,
+                  backLabel: 'Close',
+                  onBack: widget.onClose,
+                  headerTrailing: Row(
+                    spacing: 8,
+                    children: [
+                      _nav('Newer run', Icons.chevron_left, _stepper(-1)),
+                      _nav('Older run', Icons.chevron_right, _stepper(1)),
+                      _nav('Close', Icons.close, widget.onClose),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
