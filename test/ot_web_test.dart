@@ -355,6 +355,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.bySemanticsLabel('Loading'), findsOne);
     expect(inSidebar(find.text('…')), findsOne);
+    // Bones are the lighter skeleton grey, not the panel fill.
+    bool fill(Color c) => find
+        .byWidgetPredicate(
+          (w) => w is Container && (w.decoration as BoxDecoration?)?.color == c,
+        )
+        .evaluate()
+        .isNotEmpty;
+    expect(fill(HandsColors.skeleton), isTrue);
+    expect(fill(HandsColors.panel), isFalse);
 
     backend.gate.complete();
     await tester.pumpAndSettle();

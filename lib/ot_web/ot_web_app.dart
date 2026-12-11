@@ -235,6 +235,7 @@ class _OtWebAppState extends State<OtWebApp> {
     title: 'HANDS for OTs',
     debugShowCheckedModeBanner: false,
     theme: handsTheme,
+    builder: handsSkeletonBuilder,
     routerConfig: _router,
   );
 }

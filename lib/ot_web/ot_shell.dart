@@ -863,7 +863,7 @@ class _AccountButtonState extends State<_AccountButton> {
 }
 
 /// A grey bar or circle standing in for content while it loads.
-Widget _bone(double w, double h, {Color color = HandsColors.panel}) =>
+Widget _bone(double w, double h, {Color color = HandsColors.skeleton}) =>
     Container(
       width: w,
       height: h,
@@ -943,7 +943,7 @@ class _PageSkeleton extends StatelessWidget {
               Container(
                 height: 140,
                 decoration: BoxDecoration(
-                  color: HandsColors.panel,
+                  color: HandsColors.skeleton,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
@@ -959,7 +959,7 @@ class _PageSkeleton extends StatelessWidget {
                 Container(
                   height: 44,
                   decoration: BoxDecoration(
-                    color: HandsColors.panel,
+                    color: HandsColors.skeleton,
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
