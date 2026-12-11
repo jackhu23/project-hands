@@ -49,6 +49,11 @@ class OtShell extends StatefulWidget {
   static ShellData of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Loaded>()!.data;
 
+  /// Re-reads the Patient list, after a page changed a Patient. Get it
+  /// before awaiting anything, so it still works if the page is gone by then.
+  static Future<void> Function() reloader(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_Loaded>()!.reload;
+
   @override
   State<OtShell> createState() => _OtShellState();
 }
@@ -92,6 +97,18 @@ class _OtShellState extends State<OtShell> {
       if (mounted) setState(() => _failed = true);
     } finally {
       _slowTimer?.cancel();
+    }
+  }
+
+  Future<void> _reloadPatients() async {
+    try {
+      final patients = await widget.backend.patients();
+      final data = _data;
+      if (mounted && data != null) {
+        setState(() => _data = (ot: data.ot, patients: patients));
+      }
+    } on CloudException {
+      // The change was saved; the list catches up on the next load.
     }
   }
 
@@ -140,7 +157,7 @@ class _OtShellState extends State<OtShell> {
         ),
       ),
       null => _slow ? const _PageSkeleton() : const SizedBox.shrink(),
-      _ => _Loaded(data: data, child: widget.child),
+      _ => _Loaded(data: data, reload: _reloadPatients, child: widget.child),
     };
     return Scaffold(
       backgroundColor: HandsColors.webCanvas,
@@ -191,9 +208,14 @@ class _OtShellState extends State<OtShell> {
 }
 
 class _Loaded extends InheritedWidget {
-  const _Loaded({required this.data, required super.child});
+  const _Loaded({
+    required this.data,
+    required this.reload,
+    required super.child,
+  });
 
   final ShellData data;
+  final Future<void> Function() reload;
 
   @override
   bool updateShouldNotify(_Loaded old) => data != old.data;
