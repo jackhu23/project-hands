@@ -11,7 +11,6 @@ import '../theme.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/number_pad.dart';
 import '../widgets/pin_boxes.dart';
-import 'pending_runs.dart';
 
 const wrongCredentialsMessage =
     "That Patient ID and Setup PIN don't match. Check both on the Patient's "
@@ -68,8 +67,8 @@ class _PairingScreenState extends State<PairingScreen> {
   void initState() {
     super.initState();
     if (widget.unpairedByOt) {
-      PendingRuns(widget.database, widget.backend).list().then((runs) {
-        if (mounted) setState(() => _pendingRuns = runs.length);
+      widget.database.unsentRuns().then((n) {
+        if (mounted) setState(() => _pendingRuns = n);
       });
     }
   }
@@ -125,10 +124,7 @@ class _PairingScreenState extends State<PairingScreen> {
       final held = await _heldPatient();
       var unsent = 0;
       if (held != null && held.patientId != profile.patientId) {
-        unsent = (await PendingRuns(
-          widget.database,
-          widget.backend,
-        ).list()).length;
+        unsent = await widget.database.unsentRuns();
       }
       if (!mounted || attempt != _attempt) return;
       setState(() {

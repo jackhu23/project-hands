@@ -75,6 +75,10 @@ Future<void> record(HandsDatabase db, RecordedRun run) async {
   for (final s in run.touchSamples) {
     await db.into(db.touchSamples).insert(s);
   }
+  // As ending a run queues it for upload.
+  if (run.run.outcome != null) {
+    await db.into(db.outbox).insert(OutboxCompanion.insert(runId: run.run.id));
+  }
 }
 
 Future<HandsDatabase> pumpLaunch(
