@@ -326,6 +326,9 @@ abstract final class HandsSizes {
   static const radiusInput = 10.0;
   static const webMinTouch = 40.0;
   static const webSidebarW = 300.0;
+  static const webStackBelow = 1200.0; // narrower: sidebar wraps above
+  static const webSplitBelow = 760.0; // narrower: a tab's preview wraps below
+  static const webStackedSidebarH = 440.0;
   static const webSidebarLogoH = 26.0;
   static const webSidebarGap = 12.0;
   static const webRowMinH = 60.0;

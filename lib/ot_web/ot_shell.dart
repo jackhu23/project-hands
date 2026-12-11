@@ -168,11 +168,12 @@ class _OtShellState extends State<OtShell> {
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Too narrow for both side by side: the sidebar wraps above.
+            final stacked = box.maxWidth < HandsSizes.webStackBelow;
             // Tab goes through the whole sidebar before the page.
-            FocusTraversalGroup(
+            final sidebar = FocusTraversalGroup(
               child: PatientSidebar(
                 ot: _ot,
                 patients: data?.patients,
@@ -187,25 +188,44 @@ class _OtShellState extends State<OtShell> {
                 photoSource: _photos,
                 onDetailsSaved: _saved,
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HandsSizes.webContentPadH,
-                  vertical: HandsSizes.webContentPadV,
-                ),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: HandsSizes.webContentMaxW,
-                    ),
-                    child: FocusTraversalGroup(child: content),
+            );
+            final page = Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HandsSizes.webContentPadH,
+                vertical: HandsSizes.webContentPadV,
+              ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: HandsSizes.webContentMaxW,
                   ),
+                  child: FocusTraversalGroup(child: content),
                 ),
               ),
-            ),
-          ],
+            );
+            if (stacked) {
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: HandsSizes.webStackedSidebarH,
+                      child: sidebar,
+                    ),
+                    page,
+                  ],
+                ),
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                sidebar,
+                Expanded(child: SingleChildScrollView(child: page)),
+              ],
+            );
+          },
         ),
       ),
     );

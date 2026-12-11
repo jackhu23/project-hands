@@ -172,6 +172,25 @@ Future<void> visit(WidgetTester tester, String location) async {
 }
 
 void main() {
+  for (final width in [1280.0, 1100.0, 800.0]) {
+    for (final tab in ['runs', 'plan', 'profile', 'note']) {
+      testWidgets('the Patient page $tab tab has no overflow at $width px', (
+        tester,
+      ) async {
+        await pumpApp(
+          tester,
+          three(),
+          at: '/patients/P-001/$tab',
+          size: Size(width, 900),
+        );
+
+        // An overflow is reported as an exception while laying out.
+        expect(tester.takeException(), isNull);
+        expect(find.text('Note & appointment'), findsOne);
+      });
+    }
+  }
+
   testWidgets('a signed-out visitor to a Patient page sees Sign in', (
     tester,
   ) async {

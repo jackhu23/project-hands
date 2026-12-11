@@ -243,7 +243,7 @@ class _Header extends StatelessWidget {
           const Divider(height: 1, color: HandsColors.border),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
+            child: Wrap(
               children: [
                 for (final MapEntry(key: path, value: (label, icon))
                     in patientTabs.entries)
@@ -321,6 +321,7 @@ class _Tab extends StatelessWidget {
             ),
           ),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             spacing: 8,
             children: [
               lineIcon(icon, ink, 18),
