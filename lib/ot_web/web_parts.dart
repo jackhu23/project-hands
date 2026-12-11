@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../widgets/line_icon.dart';
@@ -257,5 +256,74 @@ class WebField extends StatelessWidget {
         child: SizedBox(height: HandsSizes.webInputH, child: field),
       ),
     ],
+  );
+}
+
+/// A read-only field showing [text] that opens a picker on tap, Enter or
+/// Space.
+class PickerField extends StatefulWidget {
+  const PickerField(
+    this.label, {
+    super.key,
+    required this.text,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final String text;
+  final String icon;
+  final VoidCallback onTap;
+
+  @override
+  State<PickerField> createState() => _PickerFieldState();
+}
+
+class _PickerFieldState extends State<PickerField> {
+  // A controller, not a new key, so the field keeps focus when text changes.
+  late final _controller = TextEditingController(text: widget.text);
+
+  @override
+  void didUpdateWidget(PickerField old) {
+    super.didUpdateWidget(old);
+    _controller.text = widget.text;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => WebField(
+    widget.label,
+    Focus(
+      // Only to catch keys from the field, never a Tab stop of its own.
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        final key = event.logicalKey;
+        if (event is! KeyDownEvent ||
+            (key != LogicalKeyboardKey.enter &&
+                key != LogicalKeyboardKey.space)) {
+          return KeyEventResult.ignored;
+        }
+        widget.onTap();
+        return KeyEventResult.handled;
+      },
+      child: TextField(
+        controller: _controller,
+        readOnly: true,
+        onTap: widget.onTap,
+        style: HandsText.webInput,
+        decoration: webInputDecoration(
+          suffix: Padding(
+            padding: const EdgeInsets.all(14),
+            child: lineIcon(widget.icon, HandsColors.ink, 20),
+          ),
+        ),
+      ),
+    ),
   );
 }
