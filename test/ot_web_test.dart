@@ -152,7 +152,8 @@ Future<void> signOut(WidgetTester tester) async {
 Future<void> openMyDetails(WidgetTester tester) async {
   await tester.tap(find.text('Dana Whitfield'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('My details'));
+  // The menu focuses My details as it opens.
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await tester.pumpAndSettle();
 }
 
@@ -814,6 +815,25 @@ void main() {
       expect(backend.ot.fullName, 'Dana Whitfield');
     });
 
+    testWidgets('cannot be dismissed while saving', (tester) async {
+      final backend = _SlowSave(three());
+      await pumpApp(tester, backend);
+      await openMyDetails(tester);
+
+      await tester.enterText(find.bySemanticsLabel('Full name'), 'Dana Reyes');
+      await tester.tap(find.text('Save details'));
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Save details'), findsOne);
+
+      backend.gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Save details'), findsNothing);
+      expect(inSidebar(find.text('Dana Reyes')), findsOne);
+    });
+
     testWidgets('a blank name is not saved', (tester) async {
       final backend = three();
       await pumpApp(tester, backend);
@@ -846,16 +866,12 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-
       expect(find.text('Save details'), findsNothing);
-      final focused = FocusManager.instance.primaryFocus!.context!;
-      expect(
-        find.descendant(
-          of: find.byWidget(focused.widget),
-          matching: find.text('Dana Whitfield'),
-        ),
-        findsOne,
-      );
+
+      // Focus is back on the account button: Enter opens its menu again.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('My details'), findsOne);
     });
   });
 }
@@ -898,5 +914,22 @@ class _Slow extends FakeCloudBackend {
   Future<List<PatientListRow>> patients() async {
     await gate.future;
     return super.patients();
+  }
+}
+
+/// Holds a save back until [gate] completes.
+class _SlowSave extends FakeCloudBackend {
+  _SlowSave(FakeCloudBackend from)
+    : super(ot: from.ot, otPassword: from.otPassword) {
+    signedIn = from.signedIn;
+    patientsById.addAll(from.patientsById);
+  }
+
+  final gate = Completer<void>();
+
+  @override
+  Future<void> saveOtDetails(OtDetails details) async {
+    await gate.future;
+    return super.saveOtDetails(details);
   }
 }

@@ -102,18 +102,22 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
   );
 
   @override
-  Widget build(BuildContext context) => Dialog(
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 820),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [_header(), _body(), _footer()],
+  // Can't be dismissed mid-save, or the OT would think they cancelled.
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_busy,
+    child: Dialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [_header(), _body(), _footer()],
+          ),
         ),
       ),
     ),
@@ -134,7 +138,8 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
         ),
         IconButton(
           tooltip: 'Close',
-          onPressed: () => Navigator.of(context).pop(),
+          style: IconButton.styleFrom(backgroundColor: HandsColors.panel),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           icon: lineIcon(closeIcon, HandsColors.ink, 20),
         ),
       ],
@@ -165,7 +170,11 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
       Row(
         spacing: 16,
         children: [
-          Avatar(name: _draft.fullName, photo: _photo, size: 72),
+          ListenableBuilder(
+            listenable: _name,
+            builder: (_, _) =>
+                Avatar(name: _name.text, photo: _photo, size: 72),
+          ),
           OutlinedButton.icon(
             onPressed: _changePhoto,
             icon: lineIcon(_uploadIcon, HandsColors.ink, 18),
@@ -268,7 +277,7 @@ class _MyDetailsDialogState extends State<MyDetailsDialog> {
           ),
         ),
         OutlinedButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(0, HandsSizes.webButtonH),
           ),

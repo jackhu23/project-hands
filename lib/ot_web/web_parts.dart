@@ -227,6 +227,10 @@ InputDecoration webInputDecoration({Widget? suffix}) => InputDecoration(
     borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
     borderSide: const BorderSide(color: HandsColors.borderControl),
   ),
+  disabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
+    borderSide: const BorderSide(color: HandsColors.borderControl),
+  ),
   focusedBorder: OutlineInputBorder(
     borderRadius: BorderRadius.circular(HandsSizes.radiusInput),
     borderSide: const BorderSide(color: HandsColors.tealMid, width: 2),
