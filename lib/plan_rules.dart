@@ -109,6 +109,23 @@ PlanProgress _progress(Plan? plan, DateTime start, List<ExerciseRunRow> runs) {
   );
 }
 
+const maxTrials = 30;
+const maxRuns = 5;
+
+/// Whether [plan] can be saved: at least one Plan day, and every Plan item
+/// has a Level of 1 to 4, 1 to [maxTrials] Trials and 1 to [maxRuns] runs.
+bool planIsValid(Plan plan) =>
+    plan.weekdays.isNotEmpty &&
+    plan.items.every(
+      (i) =>
+          i.difficultyLevel >= 1 &&
+          i.difficultyLevel <= 4 &&
+          i.trials >= 1 &&
+          i.trials <= maxTrials &&
+          i.runs >= 1 &&
+          i.runs <= maxRuns,
+    );
+
 /// The Streak on the local day of [today], and whether today added to it.
 typedef Streak = ({int days, bool advancedToday});
 
