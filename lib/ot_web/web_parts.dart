@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import '../widgets/line_icon.dart';
@@ -279,16 +278,29 @@ class PickerField extends StatelessWidget {
   Widget build(BuildContext context) => WebField(
     label,
     // The key makes the field show new text.
-    TextFormField(
-      key: ValueKey(text),
-      initialValue: text,
-      readOnly: true,
-      onTap: onTap,
-      style: HandsText.webInput,
-      decoration: webInputDecoration(
-        suffix: Padding(
-          padding: const EdgeInsets.all(14),
-          child: lineIcon(icon, HandsColors.ink, 20),
+    Focus(
+      // Enter and Space open it, as a button would.
+      onKeyEvent: (_, event) {
+        final key = event.logicalKey;
+        if (event is! KeyDownEvent ||
+            (key != LogicalKeyboardKey.enter &&
+                key != LogicalKeyboardKey.space)) {
+          return KeyEventResult.ignored;
+        }
+        onTap();
+        return KeyEventResult.handled;
+      },
+      child: TextFormField(
+        key: ValueKey(text),
+        initialValue: text,
+        readOnly: true,
+        onTap: onTap,
+        style: HandsText.webInput,
+        decoration: webInputDecoration(
+          suffix: Padding(
+            padding: const EdgeInsets.all(14),
+            child: lineIcon(icon, HandsColors.ink, 20),
+          ),
         ),
       ),
     ),

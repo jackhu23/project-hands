@@ -49,9 +49,10 @@ class OtShell extends StatefulWidget {
   static ShellData of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_Loaded>()!.data;
 
-  /// Re-reads the Patient list, after a page changed a Patient.
-  static Future<void> reload(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_Loaded>()!.reload();
+  /// Re-reads the Patient list, after a page changed a Patient. Get it
+  /// before awaiting anything, so it still works if the page is gone by then.
+  static Future<void> Function() reloader(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_Loaded>()!.reload;
 
   @override
   State<OtShell> createState() => _OtShellState();
@@ -100,10 +101,14 @@ class _OtShellState extends State<OtShell> {
   }
 
   Future<void> _reloadPatients() async {
-    final patients = await widget.backend.patients();
-    final data = _data;
-    if (mounted && data != null) {
-      setState(() => _data = (ot: data.ot, patients: patients));
+    try {
+      final patients = await widget.backend.patients();
+      final data = _data;
+      if (mounted && data != null) {
+        setState(() => _data = (ot: data.ot, patients: patients));
+      }
+    } on CloudException {
+      // The change was saved; the list catches up on the next load.
     }
   }
 

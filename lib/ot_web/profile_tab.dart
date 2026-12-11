@@ -124,6 +124,7 @@ class _ProfileFormState extends State<_ProfileForm> {
       _message = null;
     });
     final id = widget.row.profile.patientId;
+    final reload = OtShell.reloader(context);
     try {
       await widget.backend.updatePatient(
         id,
@@ -136,8 +137,7 @@ class _ProfileFormState extends State<_ProfileForm> {
         await widget.backend.setPatientPhoto(id, photo, DateTime.now());
         _photoChanged = false;
       }
-      if (!mounted) return;
-      await OtShell.reload(context);
+      await reload();
       if (mounted) _say('Saved.');
     } on CloudException {
       if (mounted) {
@@ -277,6 +277,7 @@ class _SetupPinState extends State<_SetupPin> {
   static const shownFor = Duration(seconds: 30);
 
   String? _pin;
+  bool _fetching = false;
   String? _error;
   Timer? _hide;
 
@@ -286,11 +287,8 @@ class _SetupPinState extends State<_SetupPin> {
     super.dispose();
   }
 
-  Future<void> _toggle() async {
-    if (_pin != null) {
-      _hide?.cancel();
-      return setState(() => _pin = null);
-    }
+  Future<void> _show() async {
+    setState(() => _fetching = true);
     try {
       final pin = await widget.backend.setupPin(widget.patientId);
       if (!mounted) return;
@@ -303,10 +301,13 @@ class _SetupPinState extends State<_SetupPin> {
       });
     } on CloudException {
       if (mounted) setState(() => _error = "Couldn't get the PIN.");
+    } finally {
+      if (mounted) setState(() => _fetching = false);
     }
   }
 
   Future<void> _reset() async {
+    final reload = OtShell.reloader(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -353,7 +354,7 @@ class _SetupPinState extends State<_SetupPin> {
         ),
       );
       // The tablet is un-paired now.
-      await OtShell.reload(context);
+      await reload();
     } on CloudException {
       if (mounted) setState(() => _error = "Couldn't reset the PIN.");
     }
@@ -378,10 +379,10 @@ class _SetupPinState extends State<_SetupPin> {
                 ),
               ),
               OutlinedButton.icon(
-                onPressed: _toggle,
+                onPressed: pin == null && !_fetching ? _show : null,
                 icon: lineIcon(_eyeIcon, HandsColors.tealDeep, 18),
                 label: Text(
-                  pin == null ? 'Show' : 'Hide',
+                  'Show',
                   style: HandsText.webLabel.copyWith(
                     color: HandsColors.tealDeep,
                   ),

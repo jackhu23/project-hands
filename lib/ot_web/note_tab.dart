@@ -80,6 +80,10 @@ class _NoteTabState extends State<NoteTab> {
           _time!.minute,
         );
 
+  bool get _past => _startsAt?.isBefore(DateTime.now()) ?? false;
+
+  bool get _canSaveAppointment => _startsAt != null && !_past && !_busy;
+
   /// Runs [save], and says [done] or that it couldn't.
   Future<void> _run(
     Future<void> Function() save,
@@ -250,7 +254,7 @@ class _NoteTabState extends State<NoteTab> {
           ListenableBuilder(
             listenable: _note,
             builder: (_, _) {
-              final length = _note.text.length;
+              final length = _note.text.trim().length;
               final over = length > noteMaxLength;
               return Row(
                 spacing: 16,
@@ -344,14 +348,19 @@ class _NoteTabState extends State<NoteTab> {
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                child: Text(_apptMessage ?? '', style: HandsText.webHint),
+                child: _past
+                    ? Text(
+                        'Pick a time in the future.',
+                        style: HandsText.webError,
+                      )
+                    : Text(_apptMessage ?? '', style: HandsText.webHint),
               ),
             ),
             Opacity(
-              opacity: _startsAt == null || _busy ? 0.6 : 1,
+              opacity: _canSaveAppointment ? 1 : 0.6,
               child: GradientButton(
                 label: 'Save appointment',
-                onPressed: _startsAt == null || _busy ? null : _saveAppointment,
+                onPressed: _canSaveAppointment ? _saveAppointment : null,
               ),
             ),
           ],
@@ -360,5 +369,5 @@ class _NoteTabState extends State<NoteTab> {
     ),
   );
 
-  Widget _appointmentPreview() => AppointmentCard(_startsAt);
+  Widget _appointmentPreview() => AppointmentCard(_past ? null : _startsAt);
 }
