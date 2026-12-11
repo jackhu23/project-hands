@@ -422,29 +422,28 @@ class _AddPatientPageState extends State<AddPatientPage> {
             color: HandsColors.panel,
             borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
           ),
-          child: Row(
+          child: Wrap(
             spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      const TextSpan(text: "Next, you'll get a "),
-                      TextSpan(text: 'Patient ID', style: HandsText.webLabel),
-                      const TextSpan(text: ' and '),
-                      TextSpan(text: 'Setup PIN', style: HandsText.webLabel),
-                      const TextSpan(text: ' to pair their tablet.'),
-                    ],
-                  ),
-                  style: HandsText.webHint,
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: "Next, you'll get a "),
+                    TextSpan(text: 'Patient ID', style: HandsText.webLabel),
+                    const TextSpan(text: ' and '),
+                    TextSpan(text: 'Setup PIN', style: HandsText.webLabel),
+                    const TextSpan(text: ' to pair their tablet.'),
+                  ],
                 ),
+                style: HandsText.webHint,
               ),
               if (_saveError != null)
-                Flexible(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(_saveError!, style: HandsText.webError),
-                  ),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_saveError!, style: HandsText.webError),
                 ),
               if (_busy)
                 const SizedBox(

@@ -168,13 +168,18 @@ class _OtShellState extends State<OtShell> {
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            // Too narrow for both side by side: the sidebar wraps above.
-            final stacked = box.maxWidth < HandsSizes.webStackBelow;
+        // One tree at every width, so a resize keeps the page's state; below
+        // webNarrowBelow the sidebar just gets narrower.
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             // Tab goes through the whole sidebar before the page.
-            final sidebar = FocusTraversalGroup(
+            FocusTraversalGroup(
               child: PatientSidebar(
+                width:
+                    MediaQuery.sizeOf(context).width < HandsSizes.webNarrowBelow
+                    ? HandsSizes.webSidebarNarrowW
+                    : HandsSizes.webSidebarW,
                 ot: _ot,
                 patients: data?.patients,
                 loading: data == null && !_failed && _slow,
@@ -188,44 +193,25 @@ class _OtShellState extends State<OtShell> {
                 photoSource: _photos,
                 onDetailsSaved: _saved,
               ),
-            );
-            final page = Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: HandsSizes.webContentPadH,
-                vertical: HandsSizes.webContentPadV,
-              ),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: HandsSizes.webContentMaxW,
-                  ),
-                  child: FocusTraversalGroup(child: content),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HandsSizes.webContentPadH,
+                  vertical: HandsSizes.webContentPadV,
                 ),
-              ),
-            );
-            if (stacked) {
-              return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: HandsSizes.webStackedSidebarH,
-                      child: sidebar,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: HandsSizes.webContentMaxW,
                     ),
-                    page,
-                  ],
+                    child: FocusTraversalGroup(child: content),
+                  ),
                 ),
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sidebar,
-                Expanded(child: SingleChildScrollView(child: page)),
-              ],
-            );
-          },
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -251,6 +237,7 @@ class _Loaded extends InheritedWidget {
 class PatientSidebar extends StatefulWidget {
   const PatientSidebar({
     super.key,
+    required this.width,
     required this.ot,
     required this.patients,
     required this.loading,
@@ -268,6 +255,7 @@ class PatientSidebar extends StatefulWidget {
   final CloudBackend backend;
   final PhotoSource photoSource;
   final ValueChanged<OtDetails> onDetailsSaved;
+  final double width;
   final OtDetails? ot;
   final List<PatientListRow>? patients;
 
@@ -379,7 +367,7 @@ class _PatientSidebarState extends State<PatientSidebar> {
       container: true,
       explicitChildNodes: true,
       child: Container(
-        width: HandsSizes.webSidebarW,
+        width: widget.width,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         decoration: const BoxDecoration(gradient: HandsGradients.brandVertical),
         child: Column(
@@ -512,7 +500,13 @@ class _PatientSidebarState extends State<PatientSidebar> {
       spacing: 8,
       children: [
         lineIcon(plusIcon, HandsColors.white, 18),
-        Text('Add Patient', style: HandsText.webRowName.copyWith(fontSize: 16)),
+        Flexible(
+          child: Text(
+            'Add Patient',
+            overflow: TextOverflow.ellipsis,
+            style: HandsText.webRowName.copyWith(fontSize: 16),
+          ),
+        ),
       ],
     ),
   );

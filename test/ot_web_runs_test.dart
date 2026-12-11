@@ -317,24 +317,14 @@ void main() {
   }
 
   testWidgets('the Runs tab fits 1024 wide', (tester) async {
-    // The Patient header's tabs overflow here too, from before this tab; only
-    // overflows from the Runs tab's own code count.
-    final overflows = <String>[];
-    final onError = FlutterError.onError;
-    FlutterError.onError = (d) => overflows.add(d.toString());
-    addTearDown(() => FlutterError.onError = onError);
     await pumpApp(
       tester,
       demoBackend()..signedIn = true,
       size: const Size(1024, 768),
     );
 
-    expect(
-      overflows.where(
-        (e) => e.contains('runs_tab.dart') || e.contains('history_screen.dart'),
-      ),
-      isEmpty,
-    );
+    // An overflow is reported as an exception while laying out.
+    expect(tester.takeException(), isNull);
     expect(find.text('Every run'), findsOne);
   });
 

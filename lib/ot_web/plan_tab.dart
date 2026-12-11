@@ -179,22 +179,6 @@ class _PlanTabState extends State<PlanTab> {
       plan: draft,
       firstName: widget.patient.fullName.split(' ').first,
     );
-    // The preview drops below the editor when there isn't room beside it.
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < HandsSizes.webSplitBelow
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 24,
-              children: [editor, preview],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 24,
-              children: [
-                Expanded(child: editor),
-                SizedBox(width: 280, child: preview),
-              ],
-            ),
-    );
+    return SideColumn(main: editor, side: preview, sideWidth: 280, gap: 24);
   }
 }

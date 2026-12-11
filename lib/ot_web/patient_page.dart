@@ -277,7 +277,13 @@ class _Header extends StatelessWidget {
       spacing: 6,
       children: [
         lineIcon(icon, ink, 14),
-        Text(text, style: HandsText.webChip.copyWith(color: ink)),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: HandsText.webChip.copyWith(color: ink),
+          ),
+        ),
       ],
     ),
   );

@@ -339,3 +339,51 @@ class _PickerFieldState extends State<PickerField> {
     ),
   );
 }
+
+/// [main] with [side] (a fixed [sideWidth]) beside it, or below it when the
+/// room is narrower than [HandsSizes.webSplitBelow]. GlobalKeys carry both
+/// subtrees across the switch, so a resize keeps their state and focus.
+class SideColumn extends StatefulWidget {
+  const SideColumn({
+    super.key,
+    required this.main,
+    required this.side,
+    required this.sideWidth,
+    required this.gap,
+  });
+
+  final Widget main;
+  final Widget side;
+  final double sideWidth;
+  final double gap;
+
+  @override
+  State<SideColumn> createState() => _SideColumnState();
+}
+
+class _SideColumnState extends State<SideColumn> {
+  final _mainKey = GlobalKey();
+  final _sideKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final main = KeyedSubtree(key: _mainKey, child: widget.main);
+    final side = KeyedSubtree(key: _sideKey, child: widget.side);
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < HandsSizes.webSplitBelow
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: widget.gap,
+              children: [main, side],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: widget.gap,
+              children: [
+                Expanded(child: main),
+                SizedBox(width: widget.sideWidth, child: side),
+              ],
+            ),
+    );
+  }
+}

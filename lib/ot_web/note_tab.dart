@@ -215,23 +215,7 @@ class _NoteTabState extends State<NoteTab> {
         ),
       ],
     );
-    // The preview drops below the card when there isn't room beside it.
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < HandsSizes.webSplitBelow
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 20,
-              children: [card, tablet],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 20,
-              children: [
-                Expanded(child: card),
-                SizedBox(width: 340, child: tablet),
-              ],
-            ),
-    );
+    return SideColumn(main: card, side: tablet, sideWidth: 340, gap: 20);
   }
 
   Widget _noteCard(String first) {
@@ -363,6 +347,7 @@ class _NoteTabState extends State<NoteTab> {
         Wrap(
           spacing: 16,
           runSpacing: 8,
+          alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TextButton(
@@ -372,15 +357,17 @@ class _NoteTabState extends State<NoteTab> {
                 style: HandsText.webLabel.copyWith(color: HandsColors.tealDeep),
               ),
             ),
-            Semantics(
-              liveRegion: true,
-              child: _past && _edited
-                  ? Text(
-                      'Pick a time in the future.',
-                      style: HandsText.webError,
-                    )
-                  : Text(_apptMessage ?? '', style: HandsText.webHint),
-            ),
+            // No empty message, so no stray gap before Save appointment.
+            if ((_past && _edited) || (_apptMessage ?? '').isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: _past && _edited
+                    ? Text(
+                        'Pick a time in the future.',
+                        style: HandsText.webError,
+                      )
+                    : Text(_apptMessage!, style: HandsText.webHint),
+              ),
             Opacity(
               opacity: _canSaveAppointment ? 1 : 0.6,
               child: GradientButton(

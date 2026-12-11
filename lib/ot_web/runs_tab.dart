@@ -167,13 +167,11 @@ class _LoadedState extends State<_Loaded> {
         onOpen: (id) => context.go('$_base/$id'),
         onClose: () => context.go(_base),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 20,
-        children: [
-          Expanded(child: _main(runs)),
-          SizedBox(width: 340, child: _rail(runs)),
-        ],
+      child: SideColumn(
+        main: _main(runs),
+        side: _rail(runs),
+        sideWidth: 340,
+        gap: 20,
       ),
     );
   }
