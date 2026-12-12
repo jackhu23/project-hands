@@ -1,10 +1,12 @@
+import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 
 import '../database.dart';
 import 'cloud_backend.dart';
 
 /// Brings what the OT sets down into the local cache, and sends a newer
-/// Patient photo up, the one thing both sides write (ADR 0003).
+/// Patient photo up, the one thing both sides write (ADR 0003). One
+/// instance serves Home and the screens it opens.
 class CloudDownload {
   CloudDownload(this.database, this.backend);
 
@@ -14,30 +16,74 @@ class CloudDownload {
   /// Whether the last refresh failed, which shows the offline note.
   final failed = ValueNotifier(false);
 
+  Future<void>? _running;
+  bool _again = false;
+  bool _disposed = false;
+
   /// Downloads the paired Patient's state into the cache, first uploading
   /// the tablet's photo if it changed after the cloud's. On failure the
-  /// cache stays as it was.
-  Future<void> refresh() async {
-    final local = await database
-        .select(database.patientProfiles)
-        .getSingleOrNull();
-    if (local == null) return;
-    try {
-      final state = await backend.patientState(local.patientId);
-      final cloudAt = state.profile.photoChangedAt;
-      if (local.photo case final photo?
-          when local.photoChangedAt != null &&
-              (cloudAt == null || local.photoChangedAt!.isAfter(cloudAt))) {
-        await backend.setPatientPhoto(
-          local.patientId,
-          photo,
-          local.photoChangedAt!,
-        );
-      }
-      await database.cachePatientState(state);
-      failed.value = false;
-    } on CloudException {
-      failed.value = true;
+  /// cache stays as it was. A call while one runs waits for it, then for
+  /// one more run, so what changed meanwhile isn't missed.
+  Future<void> refresh() {
+    if (_running case final running?) {
+      _again = true;
+      return running;
     }
+    return _running = () async {
+      do {
+        _again = false;
+        await _refreshOnce();
+      } while (_again && !_disposed);
+    }().whenComplete(() => _running = null);
+  }
+
+  Future<void> _refreshOnce() async {
+    try {
+      final local = await database
+          .select(database.patientProfiles)
+          .getSingleOrNull();
+      if (local == null) return;
+      final id = local.patientId;
+      var state = await backend.patientState(id);
+      final cloudAt = state.profile.photoChangedAt;
+      final localAt = local.photoChangedAt;
+      if (local.photo case final photo?
+          when localAt != null &&
+              (cloudAt == null || localAt.isAfter(cloudAt))) {
+        await backend.setPatientPhoto(id, photo, localAt);
+        // The cloud may store an earlier date than a fast tablet clock's;
+        // take its date, so both sides compare server time from now on.
+        state = await backend.patientState(id);
+        await (database.update(database.patientProfiles)..where(
+              (p) => p.patientId.equals(id) & p.photoChangedAt.equals(localAt),
+            ))
+            .write(
+              PatientProfilesCompanion(
+                photoChangedAt: Value(state.profile.photoChangedAt),
+              ),
+            );
+      }
+      await database.cachePatientState(state, onlyIfHeld: true);
+      _report(false);
+    } on CloudException {
+      _report(true);
+    } catch (e, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: stack,
+          library: 'cloud download',
+        ),
+      );
+    }
+  }
+
+  void _report(bool failure) {
+    if (!_disposed) failed.value = failure;
+  }
+
+  void dispose() {
+    _disposed = true;
+    failed.dispose();
   }
 }

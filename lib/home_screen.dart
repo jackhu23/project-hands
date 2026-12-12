@@ -111,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _covered?.removeStatusListener(_onCovered);
     WidgetsBinding.instance.removeObserver(this);
+    _download.dispose();
     super.dispose();
   }
 
@@ -118,7 +119,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// miss what the OT changed meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_reload().then((_) => _refresh()));
+    }
   }
 
   Future<void> _reload() async {
@@ -263,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     () => ProfileScreen(
                       database: database,
                       backend: widget.backend,
+                      onPhotoChanged: _refresh,
                     ),
                   ),
                   onTherapist: () => _open(

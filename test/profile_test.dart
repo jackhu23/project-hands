@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hands/cloud/cloud_download.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/profile/photo_source.dart';
@@ -185,15 +186,19 @@ void main() {
       addTearDown(db.close);
       await pairTablet(db);
       final fake = evelynFake();
-      await pumpProfileOn(tester, db, photos, fake);
+      final download = CloudDownload(db, fake);
+      await pumpProfileOn(tester, db, photos, download.refresh);
 
       await tester.tap(find.text('Change photo'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
 
       expect(fake.patientsById['P-001']!.profile.photo, [7, 7, 7]);
     });
@@ -338,16 +343,16 @@ Future<void> pumpProfileOn(
   WidgetTester tester,
   HandsDatabase db, [
   FakePhotos? photos,
-  FakeCloudBackend? backend,
+  Future<void> Function()? onPhotoChanged,
 ]) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: handsTheme,
       home: ProfileScreen(
         database: db,
-        backend:
-            backend ?? FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
+        backend: FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
         photos: photos ?? FakePhotos(),
+        onPhotoChanged: onPhotoChanged,
       ),
     ),
   );

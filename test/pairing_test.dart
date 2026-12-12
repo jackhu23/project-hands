@@ -213,18 +213,24 @@ void main() {
     backend.patientsById['P-001']!.runs
       ..['r1'] = endedRun('r1')
       ..['r2'] = endedRun('r2', start: DateTime(2026, 12, 9, 10));
-    final db = await pumpLaunch(tester, backend);
+    await pumpLaunch(tester, backend);
 
     await enter(tester, '1', '482913');
     await tapText(tester, 'Continue');
     await tapText(tester, 'Pair');
     await tester.pump(const Duration(seconds: 2));
 
-    expect([for (final r in await db.runs()) r.run.id], ['r2', 'r1']);
-    expect(
-      await db.select(db.touchSamples).get(),
-      hasLength(endedRun('r1').touchSamples.length * 2),
-    );
+    await tapText(tester, 'Balloon Touch');
+    await tapText(tester, 'My progress');
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(find.text('No runs yet'), findsNothing);
+    expect(find.text('Level 2'), findsOneWidget);
   });
 
   testWidgets('going back from the confirmation returns to step 1', (

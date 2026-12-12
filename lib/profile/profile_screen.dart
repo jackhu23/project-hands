@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../cloud/cloud_backend.dart';
-import '../cloud/cloud_download.dart';
 import '../database.dart';
 import '../models.dart';
 import '../pairing/unpair_dialog.dart';
@@ -42,6 +41,7 @@ class ProfileScreen extends StatefulWidget {
     required this.database,
     required this.backend,
     this.photos,
+    this.onPhotoChanged,
   });
 
   final HandsDatabase database;
@@ -49,6 +49,9 @@ class ProfileScreen extends StatefulWidget {
 
   /// The camera and gallery; the device's own when null.
   final PhotoSource? photos;
+
+  /// Called once a new photo is saved here; Home's refresh uploads it.
+  final Future<void> Function()? onPhotoChanged;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -102,7 +105,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (photo != null) {
         await widget.database.savePhoto(photo);
         // Uploads in the background; a failure retries on the next refresh.
-        unawaited(CloudDownload(widget.database, widget.backend).refresh());
+        unawaited(widget.onPhotoChanged?.call());
       }
     } on CameraDenied {
       messenger.showSnackBar(

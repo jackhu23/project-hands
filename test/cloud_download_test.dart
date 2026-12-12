@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:drift/drift.dart' show Value;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -25,7 +29,7 @@ FakeCloudBackend evelynFake() {
 }
 
 final _newPlan = Plan(
-  weekdays: {DateTime.tuesday},
+  weekdays: {for (var d = DateTime.monday; d <= DateTime.sunday; d++) d},
   items: [(exercise: 'Balloon Touch', difficultyLevel: 4, trials: 5, runs: 1)],
 );
 
@@ -39,6 +43,43 @@ void otChanges(FakeCloudBackend fake) {
     plan: _newPlan,
   ));
 }
+
+/// A fake whose patientState waits for the test, and that counts calls.
+class _GatedFake extends FakeCloudBackend {
+  _GatedFake() : super(ot: evelynState().ot, otPassword: 'pw') {
+    final f = evelynFake();
+    patientsById.addAll(f.patientsById);
+    pairedPatientId = 'P-001';
+  }
+
+  Completer<void>? gate;
+  int stateCalls = 0, inFlight = 0, maxInFlight = 0, photoUploads = 0;
+
+  @override
+  Future<PatientState> patientState(String patientId) async {
+    stateCalls++;
+    maxInFlight = max(maxInFlight, ++inFlight);
+    try {
+      await gate?.future;
+      return await super.patientState(patientId);
+    } finally {
+      inFlight--;
+    }
+  }
+
+  @override
+  Future<void> setPatientPhoto(String id, Uint8List photo, DateTime at) {
+    photoUploads++;
+    return super.setPatientPhoto(id, photo, at);
+  }
+}
+
+Finder photoOf(List<int> bytes) => find.byWidgetPredicate(
+  (w) =>
+      w is Image &&
+      w.image is MemoryImage &&
+      (w.image as MemoryImage).bytes.toString() == bytes.toString(),
+);
 
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
@@ -112,6 +153,115 @@ void main() {
     expect((await db.cachedPatientState())!.profile.photo, [8]);
   });
 
+  test(
+    'with a fast tablet clock the photo uploads once, then the OT wins',
+    () async {
+      await pairTablet(db);
+      final fake = _GatedFake();
+      final download = CloudDownload(db, fake);
+      // The tablet's clock runs an hour fast.
+      await db
+          .update(db.patientProfiles)
+          .write(
+            PatientProfilesCompanion(
+              photo: Value(Uint8List.fromList([9, 9])),
+              photoChangedAt: Value(
+                DateTime.now().add(const Duration(hours: 1)),
+              ),
+            ),
+          );
+
+      await download.refresh();
+      await download.refresh();
+      expect(fake.photoUploads, 1);
+      expect(fake.patientsById['P-001']!.profile.photo, [9, 9]);
+
+      // The OT changes the photo later, though before the tablet's stamp.
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      fake.signedIn = true;
+      await fake.setPatientPhoto(
+        'P-001',
+        Uint8List.fromList([8]),
+        DateTime.now(),
+      );
+      fake.signedIn = false;
+      await download.refresh();
+
+      expect(fake.photoUploads, 2);
+      expect(fake.patientsById['P-001']!.profile.photo, [8]);
+      expect((await db.cachedPatientState())!.profile.photo, [8]);
+    },
+  );
+
+  test('a refresh that lands after Un-pair leaves the cache empty', () async {
+    await pairTablet(db);
+    final fake = _GatedFake()..gate = Completer();
+    final refresh = CloudDownload(db, fake).refresh();
+    await pumpEventQueue();
+
+    await db.clearAll();
+    fake.gate!.complete();
+    await refresh;
+
+    expect(await db.cachedPatientState(), isNull);
+  });
+
+  test('overlapping refreshes run one at a time and catch up once', () async {
+    await pairTablet(db);
+    final fake = _GatedFake()..gate = Completer();
+    final download = CloudDownload(db, fake);
+
+    final first = download.refresh();
+    await pumpEventQueue();
+    otChanges(fake);
+    final second = download.refresh();
+    final third = download.refresh();
+    fake.gate!.complete();
+    await Future.wait([first, second, third]);
+
+    expect(fake.maxInFlight, 1);
+    expect(fake.stateCalls, 2);
+    expect((await db.cachedPatientState())!.otNote?.text, 'New exercises!');
+  });
+
+  test('an unexpected error is reported, not left uncaught', () async {
+    await pairTablet(db);
+    final fake = evelynFake();
+    await db.close();
+    final errors = <FlutterErrorDetails>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = old);
+
+    await CloudDownload(db, fake).refresh();
+
+    expect(errors, isNotEmpty);
+  });
+
+  testWidgets('a newer photo in the cloud shows on Home', (tester) async {
+    await pumpApp(tester, db, const Size(1280, 800), true);
+    final fake = evelynFake();
+    fake.patientsById['P-001']!.profile = PatientProfile(
+      patientId: 'P-001',
+      fullName: 'Evelyn Hart',
+      birthday: DateTime(1952, 3, 14),
+      startDate: DateTime(2026, 10, 2),
+      photo: Uint8List.fromList([8, 8]),
+      photoChangedAt: DateTime.now(),
+    );
+    await tester.pumpWidget(
+      HandsApp(
+        key: UniqueKey(),
+        database: db,
+        backend: fake,
+        patientId: 'P-001',
+      ),
+    );
+    await settle(tester);
+
+    expect(photoOf([8, 8]), findsOneWidget);
+  });
+
   testWidgets('pulling Home down shows what the OT changed', (tester) async {
     await pumpApp(tester, db, const Size(1280, 800), true);
     final fake = evelynFake();
@@ -129,7 +279,7 @@ void main() {
     await tester.fling(find.text("Today's plan"), const Offset(0, 300), 1000);
     await settle(tester);
 
-    expect((await db.cachedPatientState())!.otNote?.text, 'New exercises!');
+    expect(find.text('Balloon Touch · Level 4 · 5 balloons'), findsOneWidget);
   });
 
   testWidgets('offline, the app opens on the cache with the offline note', (
