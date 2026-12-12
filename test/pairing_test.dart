@@ -13,7 +13,7 @@ import 'package:hands/pairing/unpair_dialog.dart';
 import 'package:hands/widgets/number_pad.dart';
 
 import 'database_test.dart' show playedSession;
-import 'fake_cloud_backend_test.dart' show dana, evelyn;
+import 'fake_cloud_backend_test.dart' show dana, endedRun, evelyn;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 

@@ -187,15 +187,8 @@ void main() {
   test('a run downloaded from the cloud is never queued', () async {
     final db = openTestDatabase();
     await pairTablet(db);
-    // Stored as caching the Patient's history stores it, not by ending it.
-    final run = endedRun('r1');
-    await db.batch((b) {
-      b.insertAll(db.sessions, [run.session]);
-      b.insertAll(db.exerciseRuns, [run.run]);
-      b.insertAll(db.trials, run.trials);
-      b.insertAll(db.actions, run.actions);
-      b.insertAll(db.touchSamples, run.touchSamples);
-    });
+    // Stored as Pairing stores the Patient's history, not by ending it.
+    await db.cacheRuns([endedRun('r1')]);
     final cloud = _Cloud();
 
     await db.launch();
