@@ -189,6 +189,10 @@ void main() {
     await enter(tester, '1', '482913');
     await tapText(tester, 'Continue');
     expect(find.text('Evelyn Hart (P-001)?'), findsOneWidget);
+    expect(
+      find.text('Born March 14, 1952 · Started Oct 2, 2026'),
+      findsOneWidget,
+    );
     expect(backend.pairedPatientId, isNull);
 
     await tapText(tester, 'Pair');

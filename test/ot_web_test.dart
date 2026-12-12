@@ -880,7 +880,7 @@ void main() {
 
       expect(find.text('Marcus Bell'), findsNWidgets(2));
       expect(
-        find.text('P-002 · Age $age · Practising since Oct 2, 2026'),
+        find.text('P-002 · Age $age · Patient since Oct 2, 2026'),
         findsOne,
       );
       expect(find.text('No streak yet'), findsOne);
