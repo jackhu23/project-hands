@@ -30,11 +30,16 @@ class CloudDownload {
       return running;
     }
     return _running = () async {
-      do {
-        _again = false;
-        await _refreshOnce();
-      } while (_again && !_disposed);
-    }().whenComplete(() => _running = null);
+      try {
+        do {
+          _again = false;
+          await _refreshOnce();
+        } while (_again && !_disposed);
+      } finally {
+        // Cleared before the Future completes, so no later call is lost.
+        _running = null;
+      }
+    }();
   }
 
   Future<void> _refreshOnce() async {

@@ -224,6 +224,27 @@ void main() {
     expect((await db.cachedPatientState())!.otNote?.text, 'New exercises!');
   });
 
+  test('a call landing as the last run finishes still gets its run', () async {
+    await pairTablet(db);
+    // The gap is one microtask wide, so try a second call at every offset.
+    void after(int microtasks, void Function() f) => microtasks == 0
+        ? f()
+        : scheduleMicrotask(() => after(microtasks - 1, f));
+    for (var offset = 0; offset < 200; offset++) {
+      final fake = _GatedFake();
+      final download = CloudDownload(db, fake);
+      final first = download.refresh();
+      final second = Completer<int>();
+      after(offset, () {
+        final before = fake.stateCalls;
+        second.complete(download.refresh().then((_) => before));
+      });
+      final before = await second.future;
+      await first;
+      expect(fake.stateCalls, greaterThan(before), reason: 'offset $offset');
+    }
+  });
+
   test('an unexpected error is reported, not left uncaught', () async {
     await pairTablet(db);
     final fake = evelynFake();
