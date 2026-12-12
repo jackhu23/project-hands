@@ -488,6 +488,9 @@ void main() {
 
       expect(find.text("Today's plan"), findsOneWidget);
       expect(find.text(message), findsNothing);
+      // Sent again on the new session, not left for the next run.
+      expect(await db.unsentRuns(), 0);
+      expect(find.byType(OfflineNote), findsNothing);
     });
 
     /// Pushes a page over Home, with Un-pair on it, as Profile is.

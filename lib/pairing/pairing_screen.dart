@@ -176,9 +176,7 @@ class _PairingScreenState extends State<PairingScreen> {
       _backToEnter(e.failure);
       return;
     }
-    // Paired again, so runs held back by an ended session can go, and the
-    // ended session mustn't send the new Home back here.
-    outbox?.sessionEnded.value = false;
+    // Paired again, so runs held back by an ended session can go.
     outbox?.sendNow();
     await navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(

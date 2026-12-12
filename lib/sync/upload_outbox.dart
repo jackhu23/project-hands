@@ -36,7 +36,7 @@ class UploadOutbox {
   Future<void> send() =>
       _sending ??= _send().whenComplete(() => _sending = null);
 
-  Future<void> _send() async {
+  Future<void> _send({bool again = false}) async {
     // Before the first await, so sendNow after Pairing clears it at once.
     sessionEnded.value = false;
     try {
@@ -52,9 +52,11 @@ class UploadOutbox {
       failed.value = false;
     } on CloudException catch (e) {
       final ended = e.failure == CloudFailure.sessionEnded;
-      // A send refused before Pairing again mustn't end the new session; its
-      // run waits for the next send.
-      if (ended && await backend.pairedPatient() != null) rethrow;
+      // Refused on the session before Pairing again: send once more on the
+      // new one rather than end it. Once, so a refusal that persists ends.
+      if (ended && !again && await backend.pairedPatient() != null) {
+        return _send(again: true);
+      }
       failed.value = !ended;
       sessionEnded.value = ended;
       rethrow;
