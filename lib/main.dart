@@ -105,7 +105,7 @@ class HandsApp extends StatelessWidget {
               database: database,
               backend: backend,
               patientId: id,
-              syncFailed: outbox?.failed,
+              outbox: outbox,
             ),
     );
   }

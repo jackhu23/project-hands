@@ -253,7 +253,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(hours: 1));
     expect(cloud.uploadCalls, 1);
-    expect(outbox.failed.value, isTrue);
+    expect(outbox.sessionEnded.value, isTrue);
+    expect(outbox.failed.value, isFalse);
     expect(await db.unsentRuns(), 1);
 
     // Paired again.
@@ -354,6 +355,20 @@ void main() {
       expect(find.byType(OfflineNote), findsNothing);
     });
 
+    testWidgets('shows while the download fails, from launch', (tester) async {
+      tabletSize(tester);
+      final db = openTestDatabase();
+      await pairTablet(db);
+      final cloud = _Cloud()..offline = true;
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.byType(OfflineNote), findsOneWidget);
+    });
+
     testWidgets('shows on a Home reached by Pairing', (tester) async {
       tabletSize(tester);
       final db = openTestDatabase();
@@ -370,6 +385,64 @@ void main() {
       expect(find.text("Today's plan"), findsOneWidget);
 
       await expectNoteWhileOffline(tester, db, cloud);
+    });
+  });
+
+  group('A session the OT ended', () {
+    const message = 'This tablet was un-paired by your therapist';
+
+    Future<(HandsDatabase, _Cloud)> launchOnHome(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = openTestDatabase();
+      await pairTablet(db);
+      final cloud = _Cloud();
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text("Today's plan"), findsOneWidget);
+      return (db, cloud);
+    }
+
+    testWidgets('sends Home to Pairing when a refresh finds it', (
+      tester,
+    ) async {
+      final (_, cloud) = await launchOnHome(tester);
+
+      // The OT reset the setup PIN.
+      cloud.pairedPatientId = null;
+      await tester.fling(find.text("Today's plan"), const Offset(0, 300), 1000);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.byType(OfflineNote), findsNothing);
+    });
+
+    testWidgets('sends Home to Pairing when an upload finds it, and Home '
+        'stays once paired again', (tester) async {
+      final (db, cloud) = await launchOnHome(tester);
+
+      cloud.pairedPatientId = null;
+      await endRun(db);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.textContaining("1 run hasn't been sent yet"), findsOneWidget);
+
+      await enter(tester, '1', '482913');
+      await tapText(tester, 'Continue');
+      await tapText(tester, 'Pair');
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(find.text("Today's plan"), findsOneWidget);
+      expect(cloud.uploads, hasLength(1));
     });
   });
 }
