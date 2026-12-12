@@ -262,7 +262,8 @@ class HandsDatabase extends _$HandsDatabase {
         await m.createTable(outbox);
         // No outbox before, so any ended run may be unsent. Version 4 holds
         // only runs recorded here (downloaded history comes later, never
-        // queued); re-uploading one the cloud has is a no-op anyway.
+        // queued); re-uploading one the cloud has is a no-op anyway. This
+        // relies on the outbox (#78) landing before cacheRuns (#79).
         await customStatement(
           'INSERT INTO outbox (run_id) '
           'SELECT id FROM exercise_runs WHERE outcome IS NOT NULL',
@@ -582,7 +583,7 @@ class HandsDatabase extends _$HandsDatabase {
   );
 
   /// How many ended runs haven't reached the cloud yet.
-  Future<int> unsentRuns() async => (await select(outbox).get()).length;
+  Future<int> unsentRuns() async => (await queuedRunIds()).length;
 
   /// The IDs of the runs waiting in the outbox, oldest first.
   Future<List<String>> queuedRunIds() async {

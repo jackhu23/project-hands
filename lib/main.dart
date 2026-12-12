@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -44,7 +43,7 @@ Future<void> main() async {
   // each run that ends from now on.
   final outbox = UploadOutbox(database, backend)..start();
   AppLifecycleListener(onResume: outbox.sendNow);
-  runApp(await HandsApp.launch(database, backend, syncFailed: outbox.offline));
+  runApp(await HandsApp.launch(database, backend, outbox: outbox));
 }
 
 class HandsApp extends StatelessWidget {
@@ -54,7 +53,7 @@ class HandsApp extends StatelessWidget {
     required this.backend,
     required this.patientId,
     this.unpairedByOt = false,
-    this.syncFailed,
+    this.outbox,
   });
 
   /// Launches as the tablet stands: on Home when this tablet has a paired
@@ -62,7 +61,7 @@ class HandsApp extends StatelessWidget {
   static Future<HandsApp> launch(
     HandsDatabase database,
     CloudBackend backend, {
-    ValueListenable<bool>? syncFailed,
+    UploadOutbox? outbox,
   }) async {
     final local = await database.launch();
     final session = await backend.pairedPatient();
@@ -73,7 +72,7 @@ class HandsApp extends StatelessWidget {
       patientId: paired ? local : null,
       // Patient data is still here but the session is gone: the OT ended it.
       unpairedByOt: local != null && !paired,
-      syncFailed: syncFailed,
+      outbox: outbox,
     );
   }
 
@@ -83,8 +82,8 @@ class HandsApp extends StatelessWidget {
   /// Whether the OT ended the session, so Pairing says so.
   final bool unpairedByOt;
 
-  /// Shows Home's offline note.
-  final ValueListenable<bool>? syncFailed;
+  /// Sends ended runs; its failures show Home's offline note.
+  final UploadOutbox? outbox;
 
   /// The paired Patient's ID, or null before Pairing.
   final String? patientId;
@@ -106,7 +105,7 @@ class HandsApp extends StatelessWidget {
               database: database,
               backend: backend,
               patientId: id,
-              syncFailed: syncFailed,
+              syncFailed: outbox?.offline,
             ),
     );
   }

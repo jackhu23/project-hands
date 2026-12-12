@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/cloud/cloud_backend.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
+import 'package:hands/main.dart';
 import 'package:hands/models.dart';
 import 'package:hands/sync/upload_outbox.dart';
+import 'package:hands/todays_plan.dart';
 
 import 'database_test.dart' show openTestDatabase, playedSession;
 import 'fake_cloud_backend_test.dart' show dana, endedRun, evelyn;
-import 'pairing_test.dart' show record;
+import 'pairing_test.dart' show endRun, enter, tapText;
 import 'test_app.dart';
 
 /// A fake paired to P-001 that can fail chosen uploads.
@@ -27,9 +31,13 @@ class _Cloud extends FakeCloudBackend {
   final Set<int> failCall = {};
   var uploadCalls = 0;
 
+  /// While set, uploads wait for it.
+  Completer<void>? gate;
+
   @override
   Future<void> uploadRun(RecordedRun run) async {
     final call = ++uploadCalls;
+    await gate?.future;
     if (failCall.contains(call)) {
       throw const CloudException(CloudFailure.offline);
     }
@@ -37,6 +45,25 @@ class _Cloud extends FakeCloudBackend {
     if (loseReplyTo.contains(call)) {
       throw const CloudException(CloudFailure.offline);
     }
+  }
+}
+
+/// Stores [run] on the tablet as if recorded there.
+Future<void> record(HandsDatabase db, RecordedRun run) async {
+  await db.into(db.sessions).insert(run.session);
+  await db.into(db.exerciseRuns).insert(run.run);
+  for (final t in run.trials) {
+    await db.into(db.trials).insert(t);
+  }
+  for (final a in run.actions) {
+    await db.into(db.actions).insert(a);
+  }
+  for (final s in run.touchSamples) {
+    await db.into(db.touchSamples).insert(s);
+  }
+  // As ending a run queues it for upload.
+  if (run.run.outcome != null) {
+    await db.into(db.outbox).insert(OutboxCompanion.insert(runId: run.run.id));
   }
 }
 
@@ -204,5 +231,118 @@ void main() {
     expect(cloud.uploads.map((r) => r.run.id), ['r1']);
     expect(outbox.offline.value, isFalse);
     expect(await db.unsentRuns(), 0);
+  });
+
+  test('the wait between retries grows to 2 minutes and stays there', () {
+    expect(UploadOutbox.retryWait(0), const Duration(seconds: 5));
+    expect(UploadOutbox.retryWait(1), const Duration(seconds: 10));
+    expect(UploadOutbox.retryWait(5), const Duration(minutes: 2));
+    expect(UploadOutbox.retryWait(100), const Duration(minutes: 2));
+  });
+
+  testWidgets('a refusal is not retried in the background until sendNow', (
+    tester,
+  ) async {
+    final db = openTestDatabase();
+    await pairTablet(db);
+    // The OT ended this tablet's session.
+    final cloud = _Cloud()..pairedPatientId = null;
+    final outbox = UploadOutbox(db, cloud)..start();
+    addTearDown(outbox.stop);
+
+    await record(db, endedRun('r1'));
+    await tester.pump();
+    await tester.pump(const Duration(hours: 1));
+    expect(cloud.uploadCalls, 1);
+    expect(outbox.offline.value, isFalse);
+    expect(await db.unsentRuns(), 1);
+
+    // Paired again.
+    cloud.pairedPatientId = 'P-001';
+    outbox.sendNow();
+    await tester.pump();
+
+    expect(cloud.uploads.map((r) => r.run.id), ['r1']);
+  });
+
+  testWidgets('stop also stops the retry of a send under way', (tester) async {
+    final db = openTestDatabase();
+    await pairTablet(db);
+    final cloud = _Cloud()
+      ..offline = true
+      ..gate = Completer();
+    final outbox = UploadOutbox(db, cloud)..start();
+
+    await record(db, endedRun('r1'));
+    await tester.pump();
+    expect(cloud.uploadCalls, 1);
+    outbox.stop();
+    cloud.gate!.complete();
+    await tester.pump();
+    await record(db, endedRun('r2', start: DateTime(2026, 12, 8, 10)));
+    await tester.pump(const Duration(hours: 1));
+
+    expect(cloud.uploadCalls, 1);
+    expect(await db.unsentRuns(), 2);
+  });
+
+  group('Home\'s offline note', () {
+    void tabletSize(WidgetTester tester) {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> expectNoteWhileOffline(
+      WidgetTester tester,
+      HandsDatabase db,
+      _Cloud cloud,
+    ) async {
+      expect(find.byType(OfflineNote), findsNothing);
+      cloud.offline = true;
+      await endRun(db);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(OfflineNote), findsOneWidget);
+
+      cloud.offline = false;
+      await tester.pump(UploadOutbox.retryWait(0));
+      await tester.pump();
+      expect(find.byType(OfflineNote), findsNothing);
+      expect(cloud.uploads, hasLength(1));
+    }
+
+    testWidgets('shows while an ended run can\'t be sent, from launch', (
+      tester,
+    ) async {
+      tabletSize(tester);
+      final db = openTestDatabase();
+      await pairTablet(db);
+      final cloud = _Cloud();
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+
+      await expectNoteWhileOffline(tester, db, cloud);
+    });
+
+    testWidgets('shows on a Home reached by Pairing', (tester) async {
+      tabletSize(tester);
+      final db = openTestDatabase();
+      final cloud = _Cloud()..pairedPatientId = null;
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+
+      await enter(tester, '1', '482913');
+      await tapText(tester, 'Continue');
+      await tapText(tester, 'Pair');
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text("Today's plan"), findsOneWidget);
+
+      await expectNoteWhileOffline(tester, db, cloud);
+    });
   });
 }

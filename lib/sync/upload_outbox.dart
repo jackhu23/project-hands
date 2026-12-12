@@ -16,14 +16,15 @@ class UploadOutbox {
   final HandsDatabase database;
   final CloudBackend backend;
 
-  /// Whether the last upload failed for want of a connection; Home's
-  /// offline note.
+  /// Whether runs are waiting because the last upload couldn't reach the
+  /// cloud; Home's offline note.
   final offline = ValueNotifier(false);
 
   Future<void>? _sending;
   StreamSubscription<void>? _queued;
   Timer? _retry;
   var _failures = 0;
+  var _stopped = false;
 
   /// Uploads every queued run, oldest first. Throws the first failure,
   /// leaving that run and the ones after it queued.
@@ -49,20 +50,30 @@ class UploadOutbox {
   }
 
   /// Keeps sending in the background: now, whenever a run is queued, and
-  /// after a failure, with back-off.
+  /// after a failure to reach the cloud, with back-off. A refusal (the
+  /// session ended, or a run denied) can't fix itself, so it waits for
+  /// [sendNow] or the next launch.
   void start() {
+    _stopped = false;
     _queued ??= database
         .select(database.outbox)
         .watch()
         .listen((_) => sendNow());
   }
 
-  /// Sends in the background now, as on return to the foreground, and starts
-  /// the back-off over.
+  /// Sends in the background now, as on return to the foreground or after
+  /// Pairing, and starts the back-off over.
   void sendNow() {
+    if (_stopped) return;
     _failures = 0;
     unawaited(_sendInBackground());
   }
+
+  /// How long to wait after [failures] failures in a row: 5 s, doubling up
+  /// to 2 minutes.
+  @visibleForTesting
+  static Duration retryWait(int failures) =>
+      Duration(seconds: min(5 << min(failures, 5), 120));
 
   // shortcut: no connectivity listener, so a returned connection is noticed
   // by the next retry, at most 2 minutes later; add connectivity_plus if
@@ -70,16 +81,25 @@ class UploadOutbox {
   Future<void> _sendInBackground() async {
     _retry?.cancel();
     try {
-      await send();
+      // Again while runs wait: one queued just as a send finished joined that
+      // send without being picked up by it.
+      do {
+        await send();
+      } while (!_stopped && await database.unsentRuns() > 0);
       _failures = 0;
-    } on CloudException {
-      final wait = Duration(seconds: min(5 << _failures++, 120));
+    } on CloudException catch (e) {
+      if (_stopped || e.failure != CloudFailure.offline) return;
       _retry?.cancel();
-      _retry = Timer(wait, () => unawaited(_sendInBackground()));
+      _retry = Timer(
+        retryWait(_failures++),
+        () => unawaited(_sendInBackground()),
+      );
     }
   }
 
+  /// Stops sending in the background, a retry of a send under way included.
   void stop() {
+    _stopped = true;
     _queued?.cancel();
     _queued = null;
     _retry?.cancel();
