@@ -20,6 +20,8 @@ import 'package:hands/profile/photo_source.dart';
 import 'package:hands/theme.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import 'ot_web_demo.dart';
+
 const dana = OtDetails(
   fullName: 'Dana Whitfield',
   credentials: 'OTR/L',
