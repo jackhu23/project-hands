@@ -107,7 +107,7 @@ Submit: `POST /patients` (with the optional `plan`). The photo uploads after cre
 
 ### Header (all tabs)
 
-White card: avatar 72; name (28/900 `tealHeading`); "**P-001** · Age 74 · Practising since Oct 2, 2026"; chips: Streak (pink, flame), "Active 2 hours ago" (`panel`; it turns pink `redDeep` with ⚠ at ≥ 3 days), "Tablet paired" (teal tint) or "Not paired" (`panel`). Right: **Edit Plan** (outline, goes to the Plan tab).
+White card: avatar 72; name (28/900 `tealHeading`); "**P-001** · Age 74 · Patient since Oct 2, 2026"; chips: Streak (pink, flame), "Active 2 hours ago" (`panel`; it turns pink `redDeep` with ⚠ at ≥ 3 days), "Tablet paired" (teal tint) or "Not paired" (`panel`). Right: **Edit Plan** (outline, goes to the Plan tab).
 
 Tabs row (inside the card, top border): **Runs (11) · Plan (3) · Profile · Note & appointment**. Active: `tealDeep` text + 3 px **red** underline. The counts are pills on `panel`. **Runs is the default tab** (changed in review).
 

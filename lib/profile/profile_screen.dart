@@ -532,10 +532,7 @@ class _InfoCard extends StatelessWidget {
           children: [
             Expanded(child: _Field('PATIENT ID', patientId, big: true)),
             Expanded(
-              child: _Field(
-                'PRACTISING SINCE',
-                DateFormat.yMMMd().format(startDate),
-              ),
+              child: _Field('STARTED', DateFormat.yMMMd().format(startDate)),
             ),
           ],
         ),

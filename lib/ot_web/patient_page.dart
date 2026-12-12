@@ -166,7 +166,7 @@ class _Header extends StatelessWidget {
                             TextSpan(
                               text:
                                   ' · Age ${_age(p.birthday, now)} · '
-                                  'Practising since '
+                                  'Patient since '
                                   '${DateFormat.yMMMd().format(p.startDate)}',
                             ),
                           ],

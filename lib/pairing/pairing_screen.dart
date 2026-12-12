@@ -535,7 +535,7 @@ class _PairingScreenState extends State<PairingScreen> {
           ),
           const SizedBox(height: HandsSizes.gapXS),
           Text(
-            'Born ${DateFormat.yMMMMd().format(p.birthday)} · Practising since '
+            'Born ${DateFormat.yMMMMd().format(p.birthday)} · Started '
             '${DateFormat.yMMMd().format(p.startDate)}',
             style: HandsText.caption,
           ),
