@@ -39,7 +39,10 @@ Future<void> main() async {
     );
   }
   stdout.writeln('Setup OK: Flutter $active (pinned in .fvmrc).');
-  stdout.writeln('Run the app with: fvm flutter run');
+  stdout.writeln(
+    'Run the app with: '
+    'fvm flutter run --dart-define-from-file=config/supabase.json',
+  );
 }
 
 Never _fail(String message) {

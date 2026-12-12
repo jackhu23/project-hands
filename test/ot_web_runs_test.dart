@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/balloon_touch/history_screen.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
-import 'package:hands/ot_web/main.dart';
+
+import 'ot_web_demo.dart';
+
 import 'package:hands/ot_web/runs_tab.dart';
 import 'package:hands/balloon_touch/run_summary_screen.dart';
 

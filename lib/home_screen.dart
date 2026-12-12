@@ -11,8 +11,10 @@ import 'cloud/cloud_backend.dart';
 import 'cloud/cloud_download.dart';
 import 'database.dart';
 import 'models.dart';
+import 'pairing/pairing_screen.dart';
 import 'plan_rules.dart';
 import 'profile/profile_screen.dart';
+import 'sync/upload_outbox.dart';
 import 'theme.dart';
 import 'therapist/my_therapist_screen.dart';
 import 'todays_plan.dart';
@@ -50,7 +52,7 @@ class HomeScreen extends StatefulWidget {
     required this.backend,
     required this.patientId,
     this.onRefresh,
-    this.syncFailed,
+    this.outbox,
   });
 
   final HandsDatabase database;
@@ -61,9 +63,10 @@ class HomeScreen extends StatefulWidget {
   /// before Home re-reads the local database. Defaults to a [CloudDownload].
   final Future<void> Function()? onRefresh;
 
-  /// Whether the last sync attempt failed, which shows the offline note.
-  /// Defaults to the [CloudDownload]'s.
-  final ValueListenable<bool>? syncFailed;
+  /// The app's, which sends ended runs. The offline note shows while its
+  /// last send or the [CloudDownload]'s last refresh failed, and either one
+  /// finding the session ended sends the tablet back to Pairing.
+  final UploadOutbox? outbox;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -83,10 +86,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final _download = CloudDownload(database, widget.backend);
   String get patientId => widget.patientId;
 
+  /// Both syncs' failures, for the offline note, and their ended sessions.
+  late final _syncFailed = [_download.failed, ?widget.outbox?.failed];
+  late final _sessionEnded = [
+    _download.sessionEnded,
+    ?widget.outbox?.sessionEnded,
+  ];
+  var _leftForPairing = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    for (final ended in _sessionEnded) {
+      ended.addListener(_onSessionEnded);
+    }
     // The cache shows at once, then whatever the download brings.
     unawaited(_reload().then((_) => _refresh()));
   }
@@ -104,11 +118,41 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onCovered(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) unawaited(_reload());
+    if (status == AnimationStatus.dismissed) {
+      unawaited(_reload());
+      _onSessionEnded();
+    }
+  }
+
+  /// The OT ended this tablet's session (a PIN reset on the web): back to
+  /// Pairing, keeping unsent runs. Waits until Home shows, so a run under
+  /// way isn't torn down. shortcut: a dialog (PopupRoute) directly over Home
+  /// doesn't drive _onCovered, so Home would stay after it closes; none
+  /// opens there today.
+  void _onSessionEnded() {
+    if (_leftForPairing || !mounted) return;
+    if (!_sessionEnded.any((ended) => ended.value)) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _leftForPairing = true;
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => PairingScreen(
+            database: database,
+            backend: widget.backend,
+            unpairedByOt: true,
+          ),
+        ),
+        (_) => false,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    for (final ended in _sessionEnded) {
+      ended.removeListener(_onSessionEnded);
+    }
     _covered?.removeStatusListener(_onCovered);
     WidgetsBinding.instance.removeObserver(this);
     _download.dispose();
@@ -314,18 +358,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (widget.syncFailed ?? _download.failed case final failed)
-                Positioned(
-                  left: HandsSizes.heroPadH,
-                  right: HandsSizes.heroPadH,
-                  bottom: HandsSizes.gapXS,
-                  child: ValueListenableBuilder(
-                    valueListenable: failed,
-                    builder: (_, offline, _) => Center(
-                      child: offline ? const OfflineNote() : const SizedBox(),
-                    ),
+              Positioned(
+                left: HandsSizes.heroPadH,
+                right: HandsSizes.heroPadH,
+                bottom: HandsSizes.gapXS,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge(_syncFailed),
+                  builder: (_, _) => Center(
+                    child: _syncFailed.any((failed) => failed.value)
+                        ? const OfflineNote()
+                        : const SizedBox(),
                   ),
                 ),
+              ),
             ],
           );
           return RefreshIndicator(

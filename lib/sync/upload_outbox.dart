@@ -20,6 +20,11 @@ class UploadOutbox {
   /// refused; Home's offline note, so a run stuck at the head shows too.
   final failed = ValueNotifier(false);
 
+  /// Whether the last send found the session ended, as by a PIN reset on
+  /// the web, which sends the tablet back to Pairing; cleared as a send
+  /// starts.
+  final sessionEnded = ValueNotifier(false);
+
   Future<void>? _sending;
   StreamSubscription<void>? _queued;
   Timer? _retry;
@@ -31,7 +36,9 @@ class UploadOutbox {
   Future<void> send() =>
       _sending ??= _send().whenComplete(() => _sending = null);
 
-  Future<void> _send() async {
+  Future<void> _send({bool again = false}) async {
+    // Before the first await, so sendNow after Pairing clears it at once.
+    sessionEnded.value = false;
     try {
       // Again until empty, so a run queued mid-way isn't left behind.
       for (var ids = await database.queuedRunIds(); ids.isNotEmpty;) {
@@ -43,8 +50,15 @@ class UploadOutbox {
         ids = await database.queuedRunIds();
       }
       failed.value = false;
-    } on CloudException {
-      failed.value = true;
+    } on CloudException catch (e) {
+      final ended = e.failure == CloudFailure.sessionEnded;
+      // Refused on the session before Pairing again: send once more on the
+      // new one rather than end it. Once, so a refusal that persists ends.
+      if (ended && !again && await backend.pairedPatient() != null) {
+        return _send(again: true);
+      }
+      failed.value = !ended;
+      sessionEnded.value = ended;
       rethrow;
     }
   }

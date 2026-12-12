@@ -16,6 +16,10 @@ class CloudDownload {
   /// Whether the last refresh failed, which shows the offline note.
   final failed = ValueNotifier(false);
 
+  /// Whether a refresh found the session ended, as by a PIN reset on the
+  /// web, which sends the tablet back to Pairing.
+  final sessionEnded = ValueNotifier(false);
+
   Future<void>? _running;
   bool _again = false;
   bool _disposed = false;
@@ -70,8 +74,12 @@ class CloudDownload {
       }
       await database.cachePatientState(state, onlyIfHeld: true);
       _report(false);
-    } on CloudException {
-      _report(true);
+    } on CloudException catch (e) {
+      if (e.failure == CloudFailure.sessionEnded) {
+        if (!_disposed) sessionEnded.value = true;
+      } else {
+        _report(true);
+      }
     } catch (e, stack) {
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -90,5 +98,6 @@ class CloudDownload {
   void dispose() {
     _disposed = true;
     failed.dispose();
+    sessionEnded.dispose();
   }
 }

@@ -8,6 +8,7 @@ import 'package:hands/balloon_touch/exercise_screen.dart';
 import 'package:hands/home_screen.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
+import 'package:hands/sync/upload_outbox.dart';
 import 'package:hands/todays_plan.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -351,16 +352,17 @@ void main() {
   testWidgets('the offline note shows while the last sync failed', (
     tester,
   ) async {
-    final failed = ValueNotifier(false);
     await pumpApp(tester, db, _size);
     final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
+    final outbox = UploadOutbox(db, backend);
     await tester.pumpWidget(
       MaterialApp(
         home: HomeScreen(
           database: db,
           backend: backend,
           patientId: 'P-001',
-          syncFailed: failed,
+          onRefresh: () async {},
+          outbox: outbox,
         ),
       ),
     );
@@ -368,7 +370,7 @@ void main() {
     const note = 'Offline: your runs are saved and will upload later';
     expect(find.text(note), findsNothing);
 
-    failed.value = true;
+    outbox.failed.value = true;
     await settle(tester);
     expect(find.text(note), findsOneWidget);
   });
@@ -456,7 +458,6 @@ void main() {
     tester,
   ) async {
     await completedRun(db, 1, 1);
-    final failed = ValueNotifier(true);
     await expectFitsTablets(tester, () async {
       await openHome(tester, db);
       final backend = tester.widget<HandsApp>(find.byType(HandsApp)).backend;
@@ -466,7 +467,7 @@ void main() {
             database: db,
             backend: backend,
             patientId: 'P-001',
-            syncFailed: failed,
+            outbox: UploadOutbox(db, backend)..failed.value = true,
           ),
         ),
       );

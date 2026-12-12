@@ -10,7 +10,7 @@ Always run Flutter and Dart through FVM so the pinned SDK in `.fvmrc` is used.
 - Test: `fvm flutter test`
 - Lint: `fvm flutter analyze` (any issue fails)
 - Format: `fvm dart format .` (CI checks with `--output=none --set-exit-if-changed .`)
-- Run: `fvm flutter run`
+- Run: `fvm flutter run --dart-define-from-file=config/supabase.json` (the hosted Supabase project; tests use the fake and stay offline)
 - Regenerate drift code after changing `lib/database.dart`: `fvm dart run build_runner build` (the generated `database.g.dart` is committed)
 
 ## Conventions
