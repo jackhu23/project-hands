@@ -120,6 +120,8 @@ The sub-line under the title reads "Set by your therapist. **{done} of {total} d
 
 ![Profile](images/tablet/T3-profile.png)
 
+_The T3 and T5 confirm mockups still show "Practising since"; the text in this spec wins over the image._
+
 - Header: the standard 112 px gradient header, back "Back to home", eyebrow "MY PROFILE", title = full name.
 - Left column (400 px, `panel`): photo 236 px circle with a 6 px white ring; **Change photo** button (76 tall, gradient, camera icon, 24/900); caption "Your therapist sees this photo too."
 - Right column:

@@ -79,7 +79,17 @@ void main() {
     expect(find.text('MY PROFILE'), findsOneWidget);
     expect(find.text('Evelyn Hart'), findsOneWidget);
     expect(find.text('P-001'), findsOneWidget);
-    expect(find.text('Oct 2, 2026'), findsOneWidget);
+    // The date sits in the same field as its STARTED label.
+    final started = find.byWidgetPredicate(
+      (w) => w.runtimeType.toString() == '_Field',
+    );
+    expect(
+      find.descendant(
+        of: find.ancestor(of: find.text('STARTED'), matching: started),
+        matching: find.text('Oct 2, 2026'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('STARTED'), findsOneWidget);
     expect(find.text('Birthday: March 14'), findsOneWidget);
     expect(find.text('Your therapist sees this photo too.'), findsOneWidget);
