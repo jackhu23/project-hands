@@ -44,7 +44,7 @@ Always run Flutter through FVM (`fvm flutter ...`, `fvm dart ...`), or point you
 
 ## Daily testing loop
 
-`fvm flutter devices` lists what you can run on, and `fvm flutter run -d <device>` starts the app there. Before pushing, run the same checks CI does:
+`fvm flutter devices` lists what you can run on, and `fvm flutter run -d <device> --dart-define-from-file=config/supabase.json` starts the app there, on the hosted Supabase project (pair it with a seeded Patient, below). Tests use the fake backend and stay offline. Before pushing, run the same checks CI does:
 
 ```sh
 fvm dart format --output=none --set-exit-if-changed .
@@ -95,9 +95,9 @@ There's one hosted Supabase project, used for both development and the demo ([AD
 
 The OT web app is hosted on Vercel, with a preview for every pull request ([ADR 0004](docs/adr/0004-flutter-web-for-the-ot-web-app.md)). Vercel can't build Flutter, so a GitHub Action builds the web output and deploys it prebuilt; Vercel's own Git builds are switched off (Ignored Build Step: "Don't build anything").
 
-- **Run it locally:** `fvm flutter run -d web-server --web-port 8080 -t lib/ot_web/main.dart`, then open `http://localhost:8080` in any browser. (`-d chrome` works too, but only where Chrome is installed.) Its code is in `lib/ot_web/` and shares the tablet's theme and widgets.
+- **Run it locally:** `fvm flutter run -d web-server --web-port 8080 -t lib/ot_web/main.dart --dart-define-from-file=config/supabase.json`, then open `http://localhost:8080` in any browser. (`-d chrome` works too, but only where Chrome is installed.) Its code is in `lib/ot_web/` and shares the tablet's theme and widgets.
 - **Deploys:** [`.github/workflows/ot-web.yml`](.github/workflows/ot-web.yml) posts each pull request's preview link as its "View deployment" button and in the run summary, and deploys `main` to production.
-- **Demo sign-in:** until the Supabase backend is wired in, the app runs on the in-memory fake with synthetic data. Sign in as `dana.whitfield@example.com` with `demo-password`; a reload signs you out.
+- **Demo sign-in:** the app runs on the hosted Supabase project, built with `config/supabase.json` (public URL and publishable key, so no Vercel or GitHub secret is needed for it). After `supabase/seed.sql`, sign in as `dana.whitfield@example.com` with `demo-password-2026`. The seed prints the setup PINs that pair a tablet: P-001 482913, P-002 507316, P-003 639240.
 - **Secrets:** `VERCEL_TOKEN`, `VERCEL_ORG_ID` (the Project HANDS team ID) and `VERCEL_PROJECT_ID` are meant to be secrets on the GitHub `production` and `preview` environments, with `production` restricted to `main`. That setup is a pending task for the repo owner: for now they are repository secrets and `production` has no branch rule. The token belongs to the project lead's Vercel account; ask them if it needs rotating.
 - **Preview links are public.** Vercel Authentication is off, because on the Hobby plan only the lead could open protected previews, so teammates and OTs couldn't review them. Anyone with a link reaches the sign-in page; the data stays behind Supabase sign-in and Row Level Security, and it's synthetic.
 

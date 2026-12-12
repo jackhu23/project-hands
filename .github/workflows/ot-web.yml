@@ -27,7 +27,8 @@ jobs:
       # The Flutter version pinned in .fvmrc, as `fvm flutter` would use.
       - uses: ./.github/actions/flutter
       - run: flutter pub get
-      - run: flutter build web --release -t lib/ot_web/main.dart
+      # The hosted Supabase URL and publishable key, which are public.
+      - run: flutter build web --release -t lib/ot_web/main.dart --dart-define-from-file=config/supabase.json
       # Pull-request builds from forks get no secrets, so they only build.
       - id: deploy
         if: github.event_name == 'push' || !github.event.pull_request.head.repo.fork
