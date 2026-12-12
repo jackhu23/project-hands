@@ -9,12 +9,14 @@ import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
+import 'package:hands/pairing/pairing_screen.dart';
+import 'package:hands/pairing/unpair_dialog.dart';
 import 'package:hands/sync/upload_outbox.dart';
 import 'package:hands/todays_plan.dart';
 
 import 'database_test.dart' show openTestDatabase, playedSession;
 import 'fake_cloud_backend_test.dart' show dana, endedRun, evelyn;
-import 'pairing_test.dart' show endRun, enter, tapText;
+import 'pairing_test.dart' show endRun, enter, key, tapText;
 import 'test_app.dart';
 
 /// A fake paired to P-001 that can fail chosen uploads.
@@ -37,6 +39,9 @@ class _Cloud extends FakeCloudBackend {
   /// Runs the cloud refuses, as it would one too large to store.
   final Set<String> refuse = {};
 
+  /// Upload calls (counting from 1) refused as from an ended session.
+  final Set<int> endedCall = {};
+
   @override
   Future<void> uploadRun(RecordedRun run) async {
     final call = ++uploadCalls;
@@ -46,6 +51,9 @@ class _Cloud extends FakeCloudBackend {
     }
     if (failCall.contains(call)) {
       throw const CloudException(CloudFailure.offline);
+    }
+    if (endedCall.contains(call)) {
+      throw const CloudException(CloudFailure.sessionEnded);
     }
     await super.uploadRun(run);
     if (loseReplyTo.contains(call)) {
@@ -391,13 +399,16 @@ void main() {
   group('A session the OT ended', () {
     const message = 'This tablet was un-paired by your therapist';
 
-    Future<(HandsDatabase, _Cloud)> launchOnHome(WidgetTester tester) async {
+    Future<(HandsDatabase, _Cloud)> launchOnHome(
+      WidgetTester tester, [
+      _Cloud? fake,
+    ]) async {
       tester.view.physicalSize = const Size(1280, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final db = openTestDatabase();
       await pairTablet(db);
-      final cloud = _Cloud();
+      final cloud = fake ?? _Cloud();
       final outbox = UploadOutbox(db, cloud)..start();
       addTearDown(outbox.stop);
       await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
@@ -443,6 +454,108 @@ void main() {
 
       expect(find.text("Today's plan"), findsOneWidget);
       expect(cloud.uploads, hasLength(1));
+    });
+
+    testWidgets('a send that fails as ended after Pairing again leaves Home '
+        'as it is', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = openTestDatabase();
+      await pairTablet(db);
+      await endRun(db);
+      // The OT reset the PIN; the queued run's send waits, then is refused.
+      final cloud = _Cloud()
+        ..pairedPatientId = null
+        ..gate = Completer()
+        ..endedCall.add(1);
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+      expect(find.text(message), findsOneWidget);
+      expect(cloud.uploadCalls, 1);
+
+      await enter(tester, '1', '482913');
+      await tapText(tester, 'Continue');
+      await tapText(tester, 'Pair');
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text("Today's plan"), findsOneWidget);
+      cloud.gate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text("Today's plan"), findsOneWidget);
+      expect(find.text(message), findsNothing);
+    });
+
+    /// Pushes a page over Home, with Un-pair on it, as Profile is.
+    Future<void> pushPageOverHome(WidgetTester tester, _Cloud cloud) async {
+      final db = tester.widget<HandsApp>(find.byType(HandsApp)).database;
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => showUnpairDialog(
+                      context,
+                      database: db,
+                      backend: cloud,
+                      patient: evelyn,
+                    ),
+                    child: const Text('Un-pair this tablet'),
+                  ),
+                ),
+              ),
+            ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('waits under a page over Home, then goes to Pairing when the '
+        'page closes', (tester) async {
+      final (db, cloud) = await launchOnHome(tester);
+      await pushPageOverHome(tester, cloud);
+
+      cloud.pairedPatientId = null;
+      await endRun(db);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Un-pair this tablet'), findsOneWidget);
+      expect(find.text(message), findsNothing);
+
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(message), findsOneWidget);
+      expect(await db.unsentRuns(), 1);
+    });
+
+    testWidgets('Un-pair from a page over Home, the session ended meanwhile, '
+        'lands on one Pairing and keeps the run', (tester) async {
+      final (db, cloud) = await launchOnHome(tester);
+      await pushPageOverHome(tester, cloud);
+      cloud.pairedPatientId = null;
+      await endRun(db);
+      await tester.pump();
+      await tester.pump();
+
+      await tapText(tester, 'Un-pair this tablet');
+      await key(tester, '482913');
+      await tapText(tester, 'Un-pair');
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(find.byType(PairingScreen), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      expect(find.text("Today's plan"), findsNothing);
+      expect(await db.unsentRuns(), 1);
     });
   });
 }

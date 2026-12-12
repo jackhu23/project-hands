@@ -126,7 +126,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// The OT ended this tablet's session (a PIN reset on the web): back to
   /// Pairing, keeping unsent runs. Waits until Home shows, so a run under
-  /// way isn't torn down.
+  /// way isn't torn down. shortcut: a dialog (PopupRoute) directly over Home
+  /// doesn't drive _onCovered, so Home would stay after it closes; none
+  /// opens there today.
   void _onSessionEnded() {
     if (_leftForPairing || !mounted) return;
     if (!_sessionEnded.any((ended) => ended.value)) return;

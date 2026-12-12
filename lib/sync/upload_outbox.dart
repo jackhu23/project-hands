@@ -52,6 +52,9 @@ class UploadOutbox {
       failed.value = false;
     } on CloudException catch (e) {
       final ended = e.failure == CloudFailure.sessionEnded;
+      // A send refused before Pairing again mustn't end the new session; its
+      // run waits for the next send.
+      if (ended && await backend.pairedPatient() != null) rethrow;
       failed.value = !ended;
       sessionEnded.value = ended;
       rethrow;
