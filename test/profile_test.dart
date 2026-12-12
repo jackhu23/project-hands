@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hands/cloud/cloud_download.dart';
 import 'package:hands/cloud/fake_cloud_backend.dart';
 import 'package:hands/database.dart';
 import 'package:hands/profile/photo_source.dart';
@@ -12,6 +13,7 @@ import 'package:hands/profile/profile_data.dart';
 import 'package:hands/profile/profile_screen.dart';
 import 'package:hands/theme.dart';
 
+import 'cloud_download_test.dart' show evelynFake;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -175,6 +177,32 @@ void main() {
       },
     );
 
+    profileTest('a new photo reaches the cloud', (tester) async {
+      final photos = FakePhotos()..taken = Uint8List.fromList([7, 7, 7]);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      final fake = evelynFake();
+      final download = CloudDownload(db, fake);
+      await pumpProfileOn(tester, db, photos, download.refresh);
+
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+
+      expect(fake.patientsById['P-001']!.profile.photo, [7, 7, 7]);
+    });
+
     profileTest('a gallery photo replaces the old one', (tester) async {
       final photos = FakePhotos()..chosen = Uint8List.fromList([5, 5]);
       await pumpProfile(tester, photos);
@@ -315,6 +343,7 @@ Future<void> pumpProfileOn(
   WidgetTester tester,
   HandsDatabase db, [
   FakePhotos? photos,
+  Future<void> Function()? onPhotoChanged,
 ]) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -323,6 +352,7 @@ Future<void> pumpProfileOn(
         database: db,
         backend: FakeCloudBackend(ot: evelynState().ot, otPassword: 'pw'),
         photos: photos ?? FakePhotos(),
+        onPhotoChanged: onPhotoChanged,
       ),
     ),
   );

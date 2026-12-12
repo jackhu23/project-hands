@@ -48,7 +48,8 @@ extension PatientProfileData on HandsDatabase {
               ),
       );
 
-  /// Saves [photo] as the Patient's photo on this tablet. Uploading it is [E3].
+  /// Saves [photo] as the Patient's photo on this tablet; [CloudDownload]
+  /// uploads it.
   Future<void> savePhoto(Uint8List photo) => update(patientProfiles).write(
     PatientProfilesCompanion(
       photo: Value(photo),

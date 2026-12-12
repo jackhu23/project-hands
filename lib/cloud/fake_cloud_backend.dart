@@ -176,6 +176,9 @@ class FakeCloudBackend implements CloudBackend {
     final patient = await _patientCall(patientId);
     final p = patient.profile;
     if (p.photoChangedAt?.isAfter(changedAt) ?? false) return;
+    // As the server does: a date ahead of its clock is stored as now.
+    final now = DateTime.now();
+    if (changedAt.isAfter(now)) changedAt = now;
     patient.profile = PatientProfile(
       patientId: p.patientId,
       fullName: p.fullName,

@@ -159,6 +159,8 @@ class _PairingScreenState extends State<PairingScreen> {
     try {
       await widget.backend.pair(patientId, _pin);
       final state = await widget.backend.patientState(patientId);
+      // A replacement tablet shows the Patient's full My progress.
+      final history = await widget.backend.runs(patientId);
       // Nothing of a previous Patient stays (none is pending: _lookUp checked).
       await widget.database.transaction(() async {
         final held = await _heldPatient();
@@ -166,6 +168,7 @@ class _PairingScreenState extends State<PairingScreen> {
           await widget.database.clearAll();
         }
         await widget.database.cachePatientState(state);
+        await widget.database.cacheRuns(history);
       });
     } on CloudException catch (e) {
       if (!mounted) return;

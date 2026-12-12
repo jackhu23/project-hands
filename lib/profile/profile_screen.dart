@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -40,6 +41,7 @@ class ProfileScreen extends StatefulWidget {
     required this.database,
     required this.backend,
     this.photos,
+    this.onPhotoChanged,
   });
 
   final HandsDatabase database;
@@ -47,6 +49,9 @@ class ProfileScreen extends StatefulWidget {
 
   /// The camera and gallery; the device's own when null.
   final PhotoSource? photos;
+
+  /// Called once a new photo is saved here; Home's refresh uploads it.
+  final Future<void> Function()? onPhotoChanged;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -97,7 +102,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final photo = await (choice
           ? _photos.takePhoto()
           : _photos.chooseFromGallery());
-      if (photo != null) await widget.database.savePhoto(photo);
+      if (photo != null) {
+        await widget.database.savePhoto(photo);
+        // Uploads in the background; a failure retries on the next refresh.
+        unawaited(widget.onPhotoChanged?.call());
+      }
     } on CameraDenied {
       messenger.showSnackBar(
         const SnackBar(

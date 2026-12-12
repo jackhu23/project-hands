@@ -8,6 +8,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import 'balloon_touch/hub_screen.dart';
 import 'cloud/cloud_backend.dart';
+import 'cloud/cloud_download.dart';
 import 'database.dart';
 import 'models.dart';
 import 'plan_rules.dart';
@@ -56,11 +57,12 @@ class HomeScreen extends StatefulWidget {
   final CloudBackend backend;
   final String patientId;
 
-  /// Pull-to-refresh calls it before Home re-reads the local database; the
-  /// download hooks in here.
+  /// Opening Home, returning to the foreground and pull-to-refresh call it
+  /// before Home re-reads the local database. Defaults to a [CloudDownload].
   final Future<void> Function()? onRefresh;
 
   /// Whether the last sync attempt failed, which shows the offline note.
+  /// Defaults to the [CloudDownload]'s.
   final ValueListenable<bool>? syncFailed;
 
   @override
@@ -78,13 +80,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _plusOne = false;
 
   HandsDatabase get database => widget.database;
+  late final _download = CloudDownload(database, widget.backend);
   String get patientId => widget.patientId;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(_reload());
+    // The cache shows at once, then whatever the download brings.
+    unawaited(_reload().then((_) => _refresh()));
   }
 
   Animation<double>? _covered;
@@ -107,13 +111,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     _covered?.removeStatusListener(_onCovered);
     WidgetsBinding.instance.removeObserver(this);
+    _download.dispose();
     super.dispose();
   }
 
-  /// A tablet left on Home overnight must not show yesterday's Plan.
+  /// A tablet left on Home overnight must not show yesterday's Plan, nor
+  /// miss what the OT changed meanwhile.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_reload());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_reload().then((_) => _refresh()));
+    }
   }
 
   Future<void> _reload() async {
@@ -163,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _refresh() async {
-    await widget.onRefresh?.call();
+    await (widget.onRefresh ?? _download.refresh)();
     if (mounted) await _reload();
   }
 
@@ -258,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     () => ProfileScreen(
                       database: database,
                       backend: widget.backend,
+                      onPhotoChanged: _refresh,
                     ),
                   ),
                   onTherapist: () => _open(
@@ -305,7 +314,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-              if (widget.syncFailed case final failed?)
+              if (widget.syncFailed ?? _download.failed case final failed)
                 Positioned(
                   left: HandsSizes.heroPadH,
                   right: HandsSizes.heroPadH,
