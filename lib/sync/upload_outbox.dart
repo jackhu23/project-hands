@@ -16,9 +16,9 @@ class UploadOutbox {
   final HandsDatabase database;
   final CloudBackend backend;
 
-  /// Whether runs are waiting because the last upload couldn't reach the
-  /// cloud; Home's offline note.
-  final offline = ValueNotifier(false);
+  /// Whether runs are waiting because the last send failed, offline or
+  /// refused; Home's offline note, so a run stuck at the head shows too.
+  final failed = ValueNotifier(false);
 
   Future<void>? _sending;
   StreamSubscription<void>? _queued;
@@ -42,9 +42,9 @@ class UploadOutbox {
         }
         ids = await database.queuedRunIds();
       }
-      offline.value = false;
-    } on CloudException catch (e) {
-      offline.value = e.failure == CloudFailure.offline;
+      failed.value = false;
+    } on CloudException {
+      failed.value = true;
       rethrow;
     }
   }

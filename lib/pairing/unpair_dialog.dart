@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../cloud/cloud_backend.dart';
 import '../database.dart';
+import '../main.dart';
 import '../models.dart';
 import '../sync/upload_outbox.dart';
 import '../theme.dart';
@@ -60,7 +61,10 @@ class _UnpairDialog extends StatefulWidget {
 }
 
 class _UnpairDialogState extends State<_UnpairDialog> {
-  late final _outbox = UploadOutbox(widget.database, widget.backend);
+  // The app's, so this send joins any already under way.
+  late final _outbox =
+      context.findAncestorWidgetOfExactType<HandsApp>()?.outbox ??
+      UploadOutbox(widget.database, widget.backend);
   var _pin = '';
   var _busy = false;
   var _pinWrong = false;

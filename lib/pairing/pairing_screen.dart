@@ -181,7 +181,7 @@ class _PairingScreenState extends State<PairingScreen> {
           database: widget.database,
           backend: widget.backend,
           patientId: patientId,
-          syncFailed: outbox?.offline,
+          syncFailed: outbox?.failed,
         ),
       ),
       (_) => false,

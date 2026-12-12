@@ -34,10 +34,16 @@ class _Cloud extends FakeCloudBackend {
   /// While set, uploads wait for it.
   Completer<void>? gate;
 
+  /// Runs the cloud refuses, as it would one too large to store.
+  final Set<String> refuse = {};
+
   @override
   Future<void> uploadRun(RecordedRun run) async {
     final call = ++uploadCalls;
     await gate?.future;
+    if (refuse.contains(run.run.id)) {
+      throw const CloudException(CloudFailure.denied);
+    }
     if (failCall.contains(call)) {
       throw const CloudException(CloudFailure.offline);
     }
@@ -222,14 +228,14 @@ void main() {
 
     await record(db, endedRun('r1'));
     await tester.pump();
-    expect(outbox.offline.value, isTrue);
+    expect(outbox.failed.value, isTrue);
     expect(cloud.uploads, isEmpty);
 
     cloud.offline = false;
     await tester.pump(const Duration(minutes: 1));
 
     expect(cloud.uploads.map((r) => r.run.id), ['r1']);
-    expect(outbox.offline.value, isFalse);
+    expect(outbox.failed.value, isFalse);
     expect(await db.unsentRuns(), 0);
   });
 
@@ -254,7 +260,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(hours: 1));
     expect(cloud.uploadCalls, 1);
-    expect(outbox.offline.value, isFalse);
+    expect(outbox.failed.value, isTrue);
     expect(await db.unsentRuns(), 1);
 
     // Paired again.
@@ -325,6 +331,34 @@ void main() {
       await tester.pump();
 
       await expectNoteWhileOffline(tester, db, cloud);
+    });
+
+    testWidgets('shows while a refused run holds up the queue, until sendNow '
+        'sends everything', (tester) async {
+      tabletSize(tester);
+      final db = openTestDatabase();
+      await pairTablet(db);
+      await record(db, endedRun('r1'));
+      await record(db, endedRun('r2', start: DateTime(2026, 12, 8, 10)));
+      final cloud = _Cloud()..refuse.add('r1');
+      final outbox = UploadOutbox(db, cloud)..start();
+      addTearDown(outbox.stop);
+      await tester.pumpWidget(await HandsApp.launch(db, cloud, outbox: outbox));
+      await tester.pump();
+      await tester.pump(const Duration(hours: 1));
+
+      expect(cloud.uploadCalls, 1);
+      expect(cloud.uploads, isEmpty);
+      expect(await db.unsentRuns(), 2);
+      expect(find.byType(OfflineNote), findsOneWidget);
+
+      cloud.refuse.clear();
+      outbox.sendNow();
+      await tester.pump();
+      await tester.pump();
+
+      expect(cloud.uploads.map((r) => r.run.id), ['r1', 'r2']);
+      expect(find.byType(OfflineNote), findsNothing);
     });
 
     testWidgets('shows on a Home reached by Pairing', (tester) async {
