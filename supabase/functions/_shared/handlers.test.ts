@@ -207,9 +207,8 @@ Deno.test("the CORS preflight allows every header supabase_flutter sends", async
     const res of [await createPatient(preflight(), backend), await resetPin(preflight(), backend)]
   ) {
     assertEquals(res.status, 200);
-    const allowed = res.headers.get("Access-Control-Allow-Headers")!.split(",").map((h) =>
-      h.trim()
-    );
+    const allowed = (res.headers.get("Access-Control-Allow-Headers") ?? "")
+      .split(",").map((h) => h.trim());
     for (const header of ["authorization", "x-client-info", "apikey", "content-type"]) {
       assert(allowed.includes(header), `${header} missing from ${allowed}`);
     }
