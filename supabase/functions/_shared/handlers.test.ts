@@ -199,3 +199,19 @@ Deno.test("a backend that throws before anything is made still answers JSON with
     assertEquals(res.headers.get("Content-Type"), "application/json");
   }
 });
+
+Deno.test("the CORS preflight allows every header supabase_flutter sends", async () => {
+  const { backend } = fakeBackend();
+  const preflight = () => new Request("http://localhost", { method: "OPTIONS" });
+  for (
+    const res of [await createPatient(preflight(), backend), await resetPin(preflight(), backend)]
+  ) {
+    assertEquals(res.status, 200);
+    const allowed = res.headers.get("Access-Control-Allow-Headers")!.split(",").map((h) =>
+      h.trim()
+    );
+    for (const header of ["authorization", "x-client-info", "apikey", "content-type"]) {
+      assert(allowed.includes(header), `${header} missing from ${allowed}`);
+    }
+  }
+});
