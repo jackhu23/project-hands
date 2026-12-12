@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -164,6 +165,7 @@ void main() {
           for (final sql in [
             'CREATE TABLE "patients" ("id" TEXT NOT NULL, "created_at" TEXT NOT NULL, PRIMARY KEY ("id"))',
             'CREATE TABLE "plan_versions" ("patient_id" TEXT NOT NULL REFERENCES patients (id), "number" INTEGER NOT NULL, "effective_from" TEXT NOT NULL, "weekdays" INTEGER NOT NULL, PRIMARY KEY ("patient_id", "number"))',
+            'CREATE TABLE "exercise_runs" ("id" TEXT NOT NULL, "session_id" TEXT NOT NULL REFERENCES sessions (id), "exercise" TEXT NOT NULL, "difficulty_level" INTEGER NOT NULL, "balloon_count" INTEGER NOT NULL, "area_width" REAL NOT NULL, "area_height" REAL NOT NULL, "started_at" TEXT NOT NULL, "ended_at" TEXT NULL, "outcome" TEXT NULL, PRIMARY KEY ("id"))',
             "INSERT INTO patients VALUES ('P-001', '2026-11-01T09:00:00.000')",
             "INSERT INTO plan_versions VALUES ('P-001', 1, '2026-11-01T09:00:00.000', 62)",
             'PRAGMA user_version = 3',
@@ -182,6 +184,28 @@ void main() {
     final today = DateTime(2026, 12, 10);
     expect(await db.claimPlusOne('P-001', today), isTrue);
     expect(await db.claimPlusOne('P-001', today), isFalse);
+  });
+
+  test('a version 4 database queues its ended runs for upload', () async {
+    final dir = Directory.systemTemp.createTempSync('hands-v4');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/hands.sqlite');
+    // Built now, then taken back to version 4, which had no outbox.
+    var db = HandsDatabase(NativeDatabase(file));
+    await pairTablet(db);
+    final ended = playedSession('P-001');
+    await db.saveSession(ended);
+    ended.stop();
+    await db.saveSession(ended);
+    await db.saveSession(playedSession('P-001'));
+    await db.customStatement('DROP TABLE outbox');
+    await db.customStatement('PRAGMA user_version = 4');
+    await db.close();
+
+    db = HandsDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    expect(await db.queuedRunIds(), [ended.exerciseRun.id]);
   });
 
   test('saves the Session, its Exercise Run and its Trials', () async {

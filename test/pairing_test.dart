@@ -12,7 +12,8 @@ import 'package:hands/pairing/pairing_screen.dart';
 import 'package:hands/pairing/unpair_dialog.dart';
 import 'package:hands/widgets/number_pad.dart';
 
-import 'fake_cloud_backend_test.dart' show dana, endedRun, evelyn;
+import 'database_test.dart' show playedSession;
+import 'fake_cloud_backend_test.dart' show dana, evelyn;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -62,19 +63,11 @@ FakeCloudBackend unpairedFake([FakeCloudBackend? fake]) =>
     (fake ?? FakeCloudBackend(ot: dana, otPassword: 'demo-password'))
       ..patientsById['P-001'] = FakePatient(evelyn, setupPin: '482913');
 
-/// Stores [run] on the tablet as if recorded there.
-Future<void> record(HandsDatabase db, RecordedRun run) async {
-  await db.into(db.sessions).insert(run.session);
-  await db.into(db.exerciseRuns).insert(run.run);
-  for (final t in run.trials) {
-    await db.into(db.trials).insert(t);
-  }
-  for (final a in run.actions) {
-    await db.into(db.actions).insert(a);
-  }
-  for (final s in run.touchSamples) {
-    await db.into(db.touchSamples).insert(s);
-  }
+/// Ends a run on the tablet as the Patient would, and returns its ID.
+Future<String> endRun(HandsDatabase db) async {
+  final session = playedSession('P-001')..stop();
+  await db.saveSession(session);
+  return session.exerciseRun.id;
 }
 
 Future<HandsDatabase> pumpLaunch(
@@ -230,7 +223,7 @@ void main() {
     final db = HandsDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     await pairTablet(db);
-    await record(db, endedRun('r1'));
+    await endRun(db);
     // The OT reset the PIN, so the backend no longer has this tablet paired.
     final backend = unpairedFake();
 
@@ -251,7 +244,7 @@ void main() {
       final db = HandsDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await pairTablet(db);
-      await record(db, endedRun('r1'));
+      await endRun(db);
       final backend = unpairedFake()
         ..patientsById['P-002'] = FakePatient(
           PatientProfile(
@@ -390,6 +383,9 @@ void main() {
   });
 
   group('Un-pair', () {
+    /// The runs setUp ended, oldest first.
+    var ended = <String>[];
+
     Future<(HandsDatabase, FakeCloudBackend)> setUp(
       WidgetTester tester, {
       FakeCloudBackend? fake,
@@ -397,8 +393,7 @@ void main() {
       final db = HandsDatabase(NativeDatabase.memory());
       addTearDown(db.close);
       await pairTablet(db);
-      await record(db, endedRun('r1'));
-      await record(db, endedRun('r2', start: DateTime(2026, 12, 8, 10)));
+      ended = [await endRun(db), await endRun(db)];
       final backend = unpairedFake(fake)..pairedPatientId = 'P-001';
       await pumpUnpair(tester, db, backend);
       return (db, backend);
@@ -417,7 +412,7 @@ void main() {
       await tapText(tester, 'Un-pair');
       await tester.pump(const Duration(seconds: 2));
 
-      expect(backend.uploads.map((r) => r.run.id), ['r1', 'r2']);
+      expect(backend.uploads.map((r) => r.run.id), unorderedEquals(ended));
       expect(backend.pairedPatientId, isNull);
       expect(await db.launch(), isNull);
       expect(find.byType(PairingScreen), findsOneWidget);
@@ -477,7 +472,7 @@ void main() {
       await tapText(tester, 'Un-pair');
 
       expect(find.text("Couldn't send 1 run. Try again."), findsOneWidget);
-      expect(backend.uploads.map((r) => r.run.id), ['r1']);
+      expect(backend.uploads.map((r) => r.run.id), [isIn(ended)]);
       expect(await db.runs(), hasLength(2));
     });
 

@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../cloud/cloud_backend.dart';
 import '../database.dart';
+import '../main.dart';
 import '../models.dart';
+import '../sync/upload_outbox.dart';
 import '../theme.dart';
 import '../widgets/number_pad.dart';
 import '../widgets/pin_boxes.dart';
 import 'pairing_screen.dart';
-import 'pending_runs.dart';
 
 /// Asks the OT for the setup PIN, then uploads unsent runs, un-pairs, wipes
 /// the Patient's local data and returns to Pairing. Nothing is wiped unless
@@ -60,7 +61,10 @@ class _UnpairDialog extends StatefulWidget {
 }
 
 class _UnpairDialogState extends State<_UnpairDialog> {
-  late final _pending = PendingRuns(widget.database, widget.backend);
+  // The app's, so this send joins any already under way.
+  late final _outbox =
+      context.findAncestorWidgetOfExactType<HandsApp>()?.outbox ??
+      UploadOutbox(widget.database, widget.backend);
   var _pin = '';
   var _busy = false;
   var _pinWrong = false;
@@ -70,8 +74,8 @@ class _UnpairDialogState extends State<_UnpairDialog> {
   @override
   void initState() {
     super.initState();
-    _pending.list().then((runs) {
-      if (mounted) setState(() => _pendingRuns = runs.length);
+    widget.database.unsentRuns().then((n) {
+      if (mounted) setState(() => _pendingRuns = n);
     });
   }
 
@@ -95,13 +99,13 @@ class _UnpairDialogState extends State<_UnpairDialog> {
       // Check the PIN first, so a wrong one uploads nothing.
       await widget.backend.lookUpPatient(widget.patient.patientId, _pin);
       try {
-        await _pending.upload();
+        await _outbox.send();
       } on CloudException catch (e) {
         if (e.failure == CloudFailure.offline ||
             e.failure == CloudFailure.sessionEnded) {
           rethrow;
         }
-        final left = (await _pending.list()).length;
+        final left = await widget.database.unsentRuns();
         throw _Message("Couldn't send ${runsCount(left)}. Try again.");
       }
       await widget.backend.unpair(_pin);

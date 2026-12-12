@@ -194,6 +194,16 @@ class Ots extends Table {
   Set<Column> get primaryKey => {patientId};
 }
 
+/// The upload outbox (ADR 0003): ended Exercise Runs not yet stored in the
+/// cloud. A run leaves it only once its upload succeeds.
+@DataClassName('OutboxRow')
+class Outbox extends Table {
+  TextColumn get runId => text().references(ExerciseRuns, #id)();
+
+  @override
+  Set<Column> get primaryKey => {runId};
+}
+
 /// An ended Exercise Run with its Trials (by number), Actions and pauses.
 typedef RunRecord = ({
   ExerciseRunRow run,
@@ -218,6 +228,7 @@ typedef RunRecord = ({
     OtNotes,
     Appointments,
     Ots,
+    Outbox,
   ],
 )
 class HandsDatabase extends _$HandsDatabase {
@@ -227,7 +238,7 @@ class HandsDatabase extends _$HandsDatabase {
   HandsDatabase.onDevice() : super(driftDatabase(name: 'hands'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -247,6 +258,17 @@ class HandsDatabase extends _$HandsDatabase {
         }
       }
       if (from < 4) await m.addColumn(patients, patients.plusOnePlayedOn);
+      if (from < 5) {
+        await m.createTable(outbox);
+        // No outbox before, so any ended run may be unsent. Version 4 holds
+        // only runs recorded here (downloaded history comes later, never
+        // queued); re-uploading one the cloud has is a no-op anyway. This
+        // relies on the outbox (#78) landing before cacheRuns (#79).
+        await customStatement(
+          'INSERT INTO outbox (run_id) '
+          'SELECT id FROM exercise_runs WHERE outcome IS NOT NULL',
+        );
+      }
     },
   );
 
@@ -444,6 +466,7 @@ class HandsDatabase extends _$HandsDatabase {
       await (update(sessions)..where((s) => s.id.equals(run.sessionId))).write(
         SessionsCompanion(endedAt: Value(endedAt)),
       );
+      await _queueUpload(run.id);
     }
   }
 
@@ -481,6 +504,11 @@ class HandsDatabase extends _$HandsDatabase {
         endedAt: session.endedAt,
       ),
     );
+    final outcome = switch (session.status) {
+      SessionStatus.completed => RunOutcome.completed,
+      SessionStatus.stopped => RunOutcome.stopped,
+      _ => null,
+    };
     await into(exerciseRuns).insertOnConflictUpdate(
       ExerciseRunRow(
         id: run.id,
@@ -492,13 +520,11 @@ class HandsDatabase extends _$HandsDatabase {
         areaHeight: run.area.height,
         startedAt: session.startedAt,
         endedAt: session.endedAt,
-        outcome: switch (session.status) {
-          SessionStatus.completed => RunOutcome.completed,
-          SessionStatus.stopped => RunOutcome.stopped,
-          _ => null,
-        },
+        outcome: outcome,
       ),
     );
+    // In the same transaction, so an ended run is always queued.
+    if (outcome != null) await _queueUpload(run.id);
     await batch((b) {
       b.insertAllOnConflictUpdate(trials, [
         for (final t in run.trials)
@@ -550,6 +576,70 @@ class HandsDatabase extends _$HandsDatabase {
       ]);
     });
   });
+
+  Future<void> _queueUpload(String runId) => into(outbox).insert(
+    OutboxCompanion.insert(runId: runId),
+    mode: InsertMode.insertOrIgnore,
+  );
+
+  /// How many ended runs haven't reached the cloud yet.
+  Future<int> unsentRuns() async => (await queuedRunIds()).length;
+
+  /// The IDs of the runs waiting in the outbox, oldest first.
+  Future<List<String>> queuedRunIds() async {
+    final queued =
+        await (select(exerciseRuns)..where(
+              (r) => r.id.isInQuery(
+                selectOnly(outbox)..addColumns([outbox.runId]),
+              ),
+            ))
+            .get();
+    // Sorted in Dart, as in runs.
+    queued.sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    return [for (final r in queued) r.id];
+  }
+
+  /// Everything recorded in the run, Touch Samples included, for upload;
+  /// null if it's gone, as after "Clear all data".
+  Future<RecordedRun?> recordedRun(String runId) => transaction(() async {
+    final run = await (select(
+      exerciseRuns,
+    )..where((r) => r.id.equals(runId))).getSingleOrNull();
+    if (run == null) return null;
+    final runTrials =
+        await (select(trials)
+              ..where((t) => t.exerciseRunId.equals(runId))
+              ..orderBy([(t) => OrderingTerm(expression: t.number)]))
+            .get();
+    final runActions = await (select(
+      actions,
+    )..where((a) => a.trialId.isIn(runTrials.map((t) => t.id)))).get();
+    return (
+      session: await (select(
+        sessions,
+      )..where((s) => s.id.equals(run.sessionId))).getSingle(),
+      run: run,
+      trials: runTrials,
+      pauses:
+          await (select(pauses)
+                ..where((p) => p.exerciseRunId.equals(runId))
+                ..orderBy([(p) => OrderingTerm(expression: p.number)]))
+              .get(),
+      actions: runActions,
+      touchSamples:
+          await (select(touchSamples)
+                ..where((s) => s.actionId.isIn(runActions.map((a) => a.id)))
+                ..orderBy([
+                  (s) => OrderingTerm(expression: s.actionId),
+                  (s) => OrderingTerm(expression: s.sequence),
+                ]))
+              .get(),
+    );
+  });
+
+  /// Takes an uploaded run off the outbox.
+  Future<void> dequeueRun(String runId) =>
+      (delete(outbox)..where((o) => o.runId.equals(runId))).go();
 
   /// The Difficulty Level of the newest Exercise Run, if any.
   Future<int?> lastDifficultyLevel() async {
