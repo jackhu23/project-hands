@@ -29,8 +29,19 @@ class $PatientsTable extends Patients
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _plusOnePlayedOnMeta = const VerificationMeta(
+    'plusOnePlayedOn',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, createdAt];
+  late final GeneratedColumn<String> plusOnePlayedOn = GeneratedColumn<String>(
+    'plus_one_played_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, createdAt, plusOnePlayedOn];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -56,6 +67,15 @@ class $PatientsTable extends Patients
     } else if (isInserting) {
       context.missing(_createdAtMeta);
     }
+    if (data.containsKey('plus_one_played_on')) {
+      context.handle(
+        _plusOnePlayedOnMeta,
+        plusOnePlayedOn.isAcceptableOrUnknown(
+          data['plus_one_played_on']!,
+          _plusOnePlayedOnMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -73,6 +93,10 @@ class $PatientsTable extends Patients
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      plusOnePlayedOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}plus_one_played_on'],
+      ),
     );
   }
 
@@ -85,17 +109,34 @@ class $PatientsTable extends Patients
 class PatientRow extends DataClass implements Insertable<PatientRow> {
   final String id;
   final DateTime createdAt;
-  const PatientRow({required this.id, required this.createdAt});
+
+  /// The local day (yyyy-MM-dd) the Home "+1" last played, so it plays once
+  /// per day even across restarts.
+  final String? plusOnePlayedOn;
+  const PatientRow({
+    required this.id,
+    required this.createdAt,
+    this.plusOnePlayedOn,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['created_at'] = Variable<DateTime>(createdAt);
+    if (!nullToAbsent || plusOnePlayedOn != null) {
+      map['plus_one_played_on'] = Variable<String>(plusOnePlayedOn);
+    }
     return map;
   }
 
   PatientsCompanion toCompanion(bool nullToAbsent) {
-    return PatientsCompanion(id: Value(id), createdAt: Value(createdAt));
+    return PatientsCompanion(
+      id: Value(id),
+      createdAt: Value(createdAt),
+      plusOnePlayedOn: plusOnePlayedOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(plusOnePlayedOn),
+    );
   }
 
   factory PatientRow.fromJson(
@@ -106,6 +147,7 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
     return PatientRow(
       id: serializer.fromJson<String>(json['id']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      plusOnePlayedOn: serializer.fromJson<String?>(json['plusOnePlayedOn']),
     );
   }
   @override
@@ -114,15 +156,28 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'plusOnePlayedOn': serializer.toJson<String?>(plusOnePlayedOn),
     };
   }
 
-  PatientRow copyWith({String? id, DateTime? createdAt}) =>
-      PatientRow(id: id ?? this.id, createdAt: createdAt ?? this.createdAt);
+  PatientRow copyWith({
+    String? id,
+    DateTime? createdAt,
+    Value<String?> plusOnePlayedOn = const Value.absent(),
+  }) => PatientRow(
+    id: id ?? this.id,
+    createdAt: createdAt ?? this.createdAt,
+    plusOnePlayedOn: plusOnePlayedOn.present
+        ? plusOnePlayedOn.value
+        : this.plusOnePlayedOn,
+  );
   PatientRow copyWithCompanion(PatientsCompanion data) {
     return PatientRow(
       id: data.id.present ? data.id.value : this.id,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      plusOnePlayedOn: data.plusOnePlayedOn.present
+          ? data.plusOnePlayedOn.value
+          : this.plusOnePlayedOn,
     );
   }
 
@@ -130,44 +185,51 @@ class PatientRow extends DataClass implements Insertable<PatientRow> {
   String toString() {
     return (StringBuffer('PatientRow(')
           ..write('id: $id, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('plusOnePlayedOn: $plusOnePlayedOn')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, createdAt);
+  int get hashCode => Object.hash(id, createdAt, plusOnePlayedOn);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PatientRow &&
           other.id == this.id &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.plusOnePlayedOn == this.plusOnePlayedOn);
 }
 
 class PatientsCompanion extends UpdateCompanion<PatientRow> {
   final Value<String> id;
   final Value<DateTime> createdAt;
+  final Value<String?> plusOnePlayedOn;
   final Value<int> rowid;
   const PatientsCompanion({
     this.id = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.plusOnePlayedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PatientsCompanion.insert({
     required String id,
     required DateTime createdAt,
+    this.plusOnePlayedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        createdAt = Value(createdAt);
   static Insertable<PatientRow> custom({
     Expression<String>? id,
     Expression<DateTime>? createdAt,
+    Expression<String>? plusOnePlayedOn,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (createdAt != null) 'created_at': createdAt,
+      if (plusOnePlayedOn != null) 'plus_one_played_on': plusOnePlayedOn,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -175,11 +237,13 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
   PatientsCompanion copyWith({
     Value<String>? id,
     Value<DateTime>? createdAt,
+    Value<String?>? plusOnePlayedOn,
     Value<int>? rowid,
   }) {
     return PatientsCompanion(
       id: id ?? this.id,
       createdAt: createdAt ?? this.createdAt,
+      plusOnePlayedOn: plusOnePlayedOn ?? this.plusOnePlayedOn,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -193,6 +257,9 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (plusOnePlayedOn.present) {
+      map['plus_one_played_on'] = Variable<String>(plusOnePlayedOn.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -204,6 +271,7 @@ class PatientsCompanion extends UpdateCompanion<PatientRow> {
     return (StringBuffer('PatientsCompanion(')
           ..write('id: $id, ')
           ..write('createdAt: $createdAt, ')
+          ..write('plusOnePlayedOn: $plusOnePlayedOn, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5185,6 +5253,165 @@ class OtsCompanion extends UpdateCompanion<OtRow> {
   }
 }
 
+class $OutboxTable extends Outbox with TableInfo<$OutboxTable, OutboxRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OutboxTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _runIdMeta = const VerificationMeta('runId');
+  @override
+  late final GeneratedColumn<String> runId = GeneratedColumn<String>(
+    'run_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES exercise_runs (id)',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [runId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'outbox';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OutboxRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('run_id')) {
+      context.handle(
+        _runIdMeta,
+        runId.isAcceptableOrUnknown(data['run_id']!, _runIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_runIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {runId};
+  @override
+  OutboxRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OutboxRow(
+      runId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}run_id'],
+      )!,
+    );
+  }
+
+  @override
+  $OutboxTable createAlias(String alias) {
+    return $OutboxTable(attachedDatabase, alias);
+  }
+}
+
+class OutboxRow extends DataClass implements Insertable<OutboxRow> {
+  final String runId;
+  const OutboxRow({required this.runId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['run_id'] = Variable<String>(runId);
+    return map;
+  }
+
+  OutboxCompanion toCompanion(bool nullToAbsent) {
+    return OutboxCompanion(runId: Value(runId));
+  }
+
+  factory OutboxRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OutboxRow(runId: serializer.fromJson<String>(json['runId']));
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{'runId': serializer.toJson<String>(runId)};
+  }
+
+  OutboxRow copyWith({String? runId}) => OutboxRow(runId: runId ?? this.runId);
+  OutboxRow copyWithCompanion(OutboxCompanion data) {
+    return OutboxRow(runId: data.runId.present ? data.runId.value : this.runId);
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxRow(')
+          ..write('runId: $runId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => runId.hashCode;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OutboxRow && other.runId == this.runId);
+}
+
+class OutboxCompanion extends UpdateCompanion<OutboxRow> {
+  final Value<String> runId;
+  final Value<int> rowid;
+  const OutboxCompanion({
+    this.runId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OutboxCompanion.insert({
+    required String runId,
+    this.rowid = const Value.absent(),
+  }) : runId = Value(runId);
+  static Insertable<OutboxRow> custom({
+    Expression<String>? runId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (runId != null) 'run_id': runId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OutboxCompanion copyWith({Value<String>? runId, Value<int>? rowid}) {
+    return OutboxCompanion(
+      runId: runId ?? this.runId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (runId.present) {
+      map['run_id'] = Variable<String>(runId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OutboxCompanion(')
+          ..write('runId: $runId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$HandsDatabase extends GeneratedDatabase {
   _$HandsDatabase(QueryExecutor e) : super(e);
   $HandsDatabaseManager get managers => $HandsDatabaseManager(this);
@@ -5203,6 +5430,7 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
   late final $OtNotesTable otNotes = $OtNotesTable(this);
   late final $AppointmentsTable appointments = $AppointmentsTable(this);
   late final $OtsTable ots = $OtsTable(this);
+  late final $OutboxTable outbox = $OutboxTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5221,6 +5449,7 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
     otNotes,
     appointments,
     ots,
+    outbox,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -5230,11 +5459,13 @@ abstract class _$HandsDatabase extends GeneratedDatabase {
 typedef $$PatientsTableCreateCompanionBuilder = PatientsCompanion Function({
   required String id,
   required DateTime createdAt,
+  Value<String?> plusOnePlayedOn,
   Value<int> rowid,
 });
 typedef $$PatientsTableUpdateCompanionBuilder = PatientsCompanion Function({
   Value<String> id,
   Value<DateTime> createdAt,
+  Value<String?> plusOnePlayedOn,
   Value<int> rowid,
 });
 
@@ -5298,6 +5529,11 @@ class $$PatientsTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5370,6 +5606,11 @@ class $$PatientsTableOrderingComposer
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PatientsTableAnnotationComposer
@@ -5386,6 +5627,11 @@ class $$PatientsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get plusOnePlayedOn => $composableBuilder(
+    column: $table.plusOnePlayedOn,
+    builder: (column) => column,
+  );
 
   Expression<T> sessionsRefs<T extends Object>(
     Expression<T> Function($$SessionsTableAnnotationComposer a) f,
@@ -5464,19 +5710,28 @@ class $$PatientsTableTableManager
               $$PatientsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$PatientsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback: ({
-            Value<String> id = const Value.absent(),
-            Value<DateTime> createdAt = const Value.absent(),
-            Value<int> rowid = const Value.absent(),
-          }) => PatientsCompanion(id: id, createdAt: createdAt, rowid: rowid),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<String?> plusOnePlayedOn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PatientsCompanion(
+                id: id,
+                createdAt: createdAt,
+                plusOnePlayedOn: plusOnePlayedOn,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String id,
                 required DateTime createdAt,
+                Value<String?> plusOnePlayedOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PatientsCompanion.insert(
                 id: id,
                 createdAt: createdAt,
+                plusOnePlayedOn: plusOnePlayedOn,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6034,6 +6289,25 @@ final class $$ExerciseRunsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$OutboxTable, List<OutboxRow>> _outboxRefsTable(
+    _$HandsDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.outbox,
+    aliasName: 'exercise_runs__id__outbox__run_id',
+  );
+
+  $$OutboxTableProcessedTableManager get outboxRefs {
+    final manager = $$OutboxTableTableManager(
+      $_db,
+      $_db.outbox,
+    ).filter((f) => f.runId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_outboxRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ExerciseRunsTableFilterComposer
@@ -6155,6 +6429,31 @@ class $$ExerciseRunsTableFilterComposer
           }) => $$PausesTableFilterComposer(
             $db: $db,
             $table: $db.pauses,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> outboxRefs(
+    Expression<bool> Function($$OutboxTableFilterComposer f) f,
+  ) {
+    final $$OutboxTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.outbox,
+      getReferencedColumn: (t) => t.runId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OutboxTableFilterComposer(
+            $db: $db,
+            $table: $db.outbox,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6357,6 +6656,31 @@ class $$ExerciseRunsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> outboxRefs<T extends Object>(
+    Expression<T> Function($$OutboxTableAnnotationComposer a) f,
+  ) {
+    final $$OutboxTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.outbox,
+      getReferencedColumn: (t) => t.runId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$OutboxTableAnnotationComposer(
+            $db: $db,
+            $table: $db.outbox,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ExerciseRunsTableTableManager
@@ -6376,6 +6700,7 @@ class $$ExerciseRunsTableTableManager
             bool sessionId,
             bool trialsRefs,
             bool pausesRefs,
+            bool outboxRefs,
           })
         > {
   $$ExerciseRunsTableTableManager(_$HandsDatabase db, $ExerciseRunsTable table)
@@ -6450,12 +6775,18 @@ class $$ExerciseRunsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({sessionId = false, trialsRefs = false, pausesRefs = false}) {
+              ({
+                sessionId = false,
+                trialsRefs = false,
+                pausesRefs = false,
+                outboxRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (trialsRefs) db.trials,
                     if (pausesRefs) db.pauses,
+                    if (outboxRefs) db.outbox,
                   ],
                   addJoins:
                       <
@@ -6529,6 +6860,26 @@ class $$ExerciseRunsTableTableManager
                           referencedColumn: 'exercise_run_id',
                           typedResults: items,
                         ),
+                      if (outboxRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ExerciseRunRow,
+                          $ExerciseRunsTable,
+                          OutboxRow,
+                          $OutboxTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ExerciseRunsTableReferences
+                              ._outboxRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ExerciseRunsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).outboxRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'run_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6549,7 +6900,12 @@ typedef $$ExerciseRunsTableProcessedTableManager =
       $$ExerciseRunsTableUpdateCompanionBuilder,
       (ExerciseRunRow, $$ExerciseRunsTableReferences),
       ExerciseRunRow,
-      PrefetchHooks Function({bool sessionId, bool trialsRefs, bool pausesRefs})
+      PrefetchHooks Function({
+        bool sessionId,
+        bool trialsRefs,
+        bool pausesRefs,
+        bool outboxRefs,
+      })
     >;
 typedef $$TrialsTableCreateCompanionBuilder = TrialsCompanion Function({
   required String id,
@@ -9475,6 +9831,236 @@ typedef $$OtsTableProcessedTableManager =
       OtRow,
       PrefetchHooks Function()
     >;
+typedef $$OutboxTableCreateCompanionBuilder = OutboxCompanion Function({
+  required String runId,
+  Value<int> rowid,
+});
+typedef $$OutboxTableUpdateCompanionBuilder = OutboxCompanion Function({
+  Value<String> runId,
+  Value<int> rowid,
+});
+
+final class $$OutboxTableReferences
+    extends BaseReferences<_$HandsDatabase, $OutboxTable, OutboxRow> {
+  $$OutboxTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ExerciseRunsTable _runIdTable(_$HandsDatabase db) =>
+      db.exerciseRuns.createAlias('outbox__run_id__exercise_runs__id');
+
+  $$ExerciseRunsTableProcessedTableManager get runId {
+    final $_column = $_itemColumn<String>('run_id')!;
+
+    final manager = $$ExerciseRunsTableTableManager(
+      $_db,
+      $_db.exerciseRuns,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_runIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$OutboxTableFilterComposer
+    extends Composer<_$HandsDatabase, $OutboxTable> {
+  $$OutboxTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$ExerciseRunsTableFilterComposer get runId {
+    final $$ExerciseRunsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.exerciseRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExerciseRunsTableFilterComposer(
+            $db: $db,
+            $table: $db.exerciseRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OutboxTableOrderingComposer
+    extends Composer<_$HandsDatabase, $OutboxTable> {
+  $$OutboxTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$ExerciseRunsTableOrderingComposer get runId {
+    final $$ExerciseRunsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.exerciseRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExerciseRunsTableOrderingComposer(
+            $db: $db,
+            $table: $db.exerciseRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OutboxTableAnnotationComposer
+    extends Composer<_$HandsDatabase, $OutboxTable> {
+  $$OutboxTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  $$ExerciseRunsTableAnnotationComposer get runId {
+    final $$ExerciseRunsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.exerciseRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ExerciseRunsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.exerciseRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$OutboxTableTableManager
+    extends
+        RootTableManager<
+          _$HandsDatabase,
+          $OutboxTable,
+          OutboxRow,
+          $$OutboxTableFilterComposer,
+          $$OutboxTableOrderingComposer,
+          $$OutboxTableAnnotationComposer,
+          $$OutboxTableCreateCompanionBuilder,
+          $$OutboxTableUpdateCompanionBuilder,
+          (OutboxRow, $$OutboxTableReferences),
+          OutboxRow,
+          PrefetchHooks Function({bool runId})
+        > {
+  $$OutboxTableTableManager(_$HandsDatabase db, $OutboxTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OutboxTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OutboxTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OutboxTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> runId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => OutboxCompanion(runId: runId, rowid: rowid),
+          createCompanionCallback: ({
+            required String runId,
+            Value<int> rowid = const Value.absent(),
+          }) => OutboxCompanion.insert(runId: runId, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OutboxTable, OutboxRow>(table),
+                  $$OutboxTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({runId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (runId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.runId,
+                        referencedTable: $$OutboxTableReferences._runIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$OutboxTableReferences
+                            ._runIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$OutboxTableProcessedTableManager =
+    ProcessedTableManager<
+      _$HandsDatabase,
+      $OutboxTable,
+      OutboxRow,
+      $$OutboxTableFilterComposer,
+      $$OutboxTableOrderingComposer,
+      $$OutboxTableAnnotationComposer,
+      $$OutboxTableCreateCompanionBuilder,
+      $$OutboxTableUpdateCompanionBuilder,
+      (OutboxRow, $$OutboxTableReferences),
+      OutboxRow,
+      PrefetchHooks Function({bool runId})
+    >;
 
 class $HandsDatabaseManager {
   final _$HandsDatabase _db;
@@ -9504,4 +10090,6 @@ class $HandsDatabaseManager {
   $$AppointmentsTableTableManager get appointments =>
       $$AppointmentsTableTableManager(_db, _db.appointments);
   $$OtsTableTableManager get ots => $$OtsTableTableManager(_db, _db.ots);
+  $$OutboxTableTableManager get outbox =>
+      $$OutboxTableTableManager(_db, _db.outbox);
 }

@@ -1,6 +1,18 @@
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+String _soundKey(String patientId) => 'balloon.sound.$patientId';
+
+Future<bool> readSoundPreference(String patientId) async {
+  final preferences = await SharedPreferences.getInstance();
+  return preferences.getBool(_soundKey(patientId)) ?? true;
+}
+
+Future<void> writeSoundPreference(String patientId, bool enabled) async {
+  final preferences = await SharedPreferences.getInstance();
+  await preferences.setBool(_soundKey(patientId), enabled);
+}
+
 abstract class PopSound {
   Future<bool> prepare(String patientId);
   Future<void> setEnabled(String patientId, bool enabled);
@@ -19,13 +31,14 @@ class DevicePopSound implements PopSound {
   final _ready = List.filled(5, false);
   bool _arrivalReady = false;
   int _nextNote = 0;
-  String _key(String id) => 'balloon.sound.$id';
+  bool _disposed = false;
 
   Future<bool> _load(AudioPlayer player, String asset) async {
     try {
       await player
           .setReleaseMode(ReleaseMode.stop)
           .timeout(const Duration(seconds: 2));
+      if (_disposed) return false;
       await player
           .setSource(AssetSource(asset))
           .timeout(const Duration(seconds: 2));
@@ -39,13 +52,12 @@ class DevicePopSound implements PopSound {
   Future<bool> prepare(String patientId) async {
     var enabled = true;
     try {
-      final preferences = await SharedPreferences.getInstance().timeout(
-        const Duration(seconds: 2),
-      );
-      enabled = preferences.getBool(_key(patientId)) ?? true;
+      enabled = await readSoundPreference(patientId)
+          .timeout(const Duration(seconds: 2));
     } catch (_) {
       /* Keep the default when preferences are unavailable. */
     }
+    if (_disposed) return enabled;
     _notes.addAll(List.generate(5, (_) => AudioPlayer()));
     final arrival = _arrival = AudioPlayer();
     final loaded = await Future.wait([
@@ -63,8 +75,7 @@ class DevicePopSound implements PopSound {
   @override
   Future<void> setEnabled(String patientId, bool enabled) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_key(patientId), enabled);
+      await writeSoundPreference(patientId, enabled);
     } catch (_) {
       /* Keep the in-memory choice. */
     }
@@ -73,7 +84,7 @@ class DevicePopSound implements PopSound {
   Future<void> _restart(AudioPlayer player) async {
     try {
       await player.stop();
-      await player.resume();
+      if (!_disposed) await player.resume();
     } catch (_) {
       /* Keep visual feedback. */
     }
@@ -94,6 +105,7 @@ class DevicePopSound implements PopSound {
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
     for (final player in [..._notes, ?_arrival]) {
       try {
         await player.dispose();

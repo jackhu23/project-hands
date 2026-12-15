@@ -4,6 +4,7 @@
 
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 /// Colour tokens.
 abstract final class HandsColors {
@@ -37,6 +38,8 @@ abstract final class HandsColors {
   static const inkMuted = Color(0xFF3F5966); // secondary text
   static const white = Color(0xFFFFFFFF);
   static const panel = Color(0xFFE5EBEE); // highlighted card, track backgrounds
+  // Loading bones: the initials avatar fill, so skeletons match the avatars.
+  static const skeleton = panel;
   static const border = Color(0xFFD4DEE3); // card borders
   static const borderStrong = Color(0xFF8FA9B4); // highlighted or dashed card
   static const borderControl = Color(0xFFC5D3DA); // unselected chips
@@ -118,6 +121,14 @@ abstract final class HandsGradients {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: [Color(0xFFE8590C), Color(0xFFB23A0A)],
+  );
+
+  /// The OT web app's sidebar (CSS: linear-gradient(180deg, …)).
+  static const brandVertical = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [HandsColors.tealBright, HandsColors.tealMid, HandsColors.tealDeep],
+    stops: [0.0, 0.45, 1.0],
   );
 
   /// Run-screen play area.
@@ -320,6 +331,21 @@ abstract final class HandsSizes {
   static const webButtonH = 52.0;
   static const radiusInput = 10.0;
   static const webMinTouch = 40.0;
+  static const webSidebarW = 300.0;
+  static const webSidebarNarrowW = 240.0;
+  static const webNarrowBelow = 1200.0; // narrower: the sidebar narrows
+  static const webSplitBelow = 760.0; // narrower: a side column wraps below
+  static const webSidebarLogoH = 26.0;
+  static const webSidebarGap = 12.0;
+  static const webRowMinH = 60.0;
+  static const webRadiusRow = 10.0;
+  static const webAvatar = 40.0;
+  static const webHeaderAvatar = 72.0;
+  static const webContentMaxW = 1200.0;
+  static const webContentPadH = 32.0;
+  static const webContentPadV = 28.0;
+  static const webTabH = 50.0;
+  static const webStateIcon = 96.0; // icon circle on W2 and Couldn't load
 
   static const balloonW = 134.0;
   static const balloonH = 178.0; // includes string; hit area is the body only
@@ -477,6 +503,19 @@ abstract final class HandsText {
   static final webHint = _n(15, FontWeight.w400, HandsColors.inkMuted);
   static final webError = _n(15, FontWeight.w700, HandsColors.redDeep);
   static final webFooter = _n(15, FontWeight.w400, HandsColors.onTealMuted);
+  static final webSidebarEyebrow = _n(
+    12,
+    FontWeight.w800,
+    HandsColors.redOnTeal,
+    ls: 1.5,
+  );
+  static final webRowName = _n(15, FontWeight.w800, HandsColors.white);
+  static final webRowSub = _n(13, FontWeight.w400, HandsColors.onTealMuted);
+  static final webName = _n(28, FontWeight.w900, HandsColors.tealHeading);
+  static final webInfo = _n(15, FontWeight.w400, HandsColors.inkMuted);
+  static final webChip = _n(13, FontWeight.w800, HandsColors.inkMuted);
+  static final webTab = _n(15, FontWeight.w800, HandsColors.inkMuted);
+  static final webStateTitle = _n(26, FontWeight.w900, HandsColors.tealHeading);
   static final statusPill = _n(
     13,
     FontWeight.w800,
@@ -484,6 +523,17 @@ abstract final class HandsText {
     ls: 1.0,
   );
 }
+
+const _skeletonConfig = SkeletonizerConfigData(effectResolver: _skeletonEffect);
+
+PaintingEffect _skeletonEffect(Brightness _) => const ShimmerEffect(
+  baseColor: HandsColors.skeleton,
+  highlightColor: Color(0xFFF7FAFB), // panel's cool tint, lighter
+);
+
+/// MaterialApp.builder: Skeletonizer bones use [HandsColors.skeleton].
+Widget handsSkeletonBuilder(BuildContext context, Widget? child) =>
+    SkeletonizerConfig(data: _skeletonConfig, child: child!);
 
 /// App-wide ThemeData. Screens still use the gradients and tokens above.
 final handsTheme = () {

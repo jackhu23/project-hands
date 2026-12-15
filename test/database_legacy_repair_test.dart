@@ -40,6 +40,7 @@ void main() {
     // A current app opening v4 as v3 could leave the levels tables intact
     // while recording version 3, without ever creating the pairing tables.
     (name: 'levels v4 already opened as v3', version: 3, hasHold: true),
+    (name: 'coastal v5 with missing tables', version: 5, hasHold: true),
   ]) {
     test(
       '${variant.name} is repaired without losing exercise or level data',
@@ -79,6 +80,7 @@ void main() {
         expect(await db.launch(), 'P-001');
         expect((await db.cachedPatientState())!.profile.patientId, 'P-001');
         expect((await db.runs()).single.run.id, 'r1');
+        expect(await db.queuedRunIds(), ['r1']);
 
         // A new run must still be writable alongside legacy extra columns.
         final session = Session(patientId: 'P-001', balloonCount: 1)
@@ -109,4 +111,73 @@ void main() {
     expect(cached.planHistory, evelynState().planHistory);
     expect(cached.otNote, evelynState().otNote);
   });
+
+  test(
+    'coastal v5 keeps the pairing cache and queues completed runs',
+    () async {
+      final raw = sqlite.sqlite3.openInMemory();
+      final original = HandsDatabase(
+        NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+      );
+      await original.cachePatientState(evelynState());
+      await original.close();
+      raw.execute('DROP TABLE outbox');
+      raw.execute('ALTER TABLE patients DROP COLUMN plus_one_played_on');
+      raw.execute(
+        "INSERT INTO sessions (id, patient_id, started_at, ended_at) VALUES ('s1', 'P-001', '2026-12-10T10:00:00.000', '2026-12-10T10:01:00.000')",
+      );
+      raw.execute(
+        "INSERT INTO exercise_runs (id, session_id, exercise, difficulty_level, balloon_count, area_width, area_height, started_at, ended_at, outcome) VALUES ('old', 's1', 'Balloon Touch', 1, 1, 800, 600, '2026-12-10T10:00:00.000', '2026-12-10T10:01:00.000', 'completed')",
+      );
+      raw.execute('PRAGMA user_version = 5');
+      final reopened = HandsDatabase(NativeDatabase.opened(raw));
+      addTearDown(reopened.close);
+
+      expect(await reopened.launch(), 'P-001');
+      expect(
+        (await reopened.cachedPatientState())!.profile.fullName,
+        evelynState().profile.fullName,
+      );
+      expect(await reopened.queuedRunIds(), ['old']);
+      final patient = await reopened.select(reopened.patients).getSingle();
+      expect(patient.plusOnePlayedOn, isNull);
+    },
+  );
+
+  test(
+    'main v5 keeps existing outbox and does not requeue synced runs',
+    () async {
+      final raw = sqlite.sqlite3.openInMemory();
+      final original = HandsDatabase(
+        NativeDatabase.opened(raw, closeUnderlyingOnClose: false),
+      );
+      await original.cachePatientState(evelynState());
+      await original.close();
+      raw.execute(
+        "UPDATE patients SET plus_one_played_on = '2026-12-10' WHERE id = 'P-001'",
+      );
+      raw.execute(
+        "INSERT INTO sessions (id, patient_id, started_at, ended_at) VALUES ('s1', 'P-001', '2026-12-10T10:00:00.000', '2026-12-10T10:01:00.000')",
+      );
+      for (final id in ['queued', 'synced']) {
+        raw.execute(
+          "INSERT INTO exercise_runs (id, session_id, exercise, difficulty_level, balloon_count, area_width, area_height, started_at, ended_at, outcome) VALUES (?, 's1', 'Balloon Touch', 1, 1, 800, 600, '2026-12-10T10:00:00.000', '2026-12-10T10:01:00.000', 'completed')",
+          [id],
+        );
+      }
+      raw.execute("INSERT INTO outbox (run_id) VALUES ('queued')");
+      raw.execute('PRAGMA user_version = 5');
+      final reopened = HandsDatabase(NativeDatabase.opened(raw));
+      addTearDown(reopened.close);
+
+      expect(await reopened.launch(), 'P-001');
+      expect(await reopened.queuedRunIds(), ['queued']);
+      final patient = await reopened.select(reopened.patients).getSingle();
+      expect(patient.plusOnePlayedOn, '2026-12-10');
+      expect((await reopened.runs()).map((r) => r.run.id).toSet(), {
+        'queued',
+        'synced',
+      });
+    },
+  );
 }

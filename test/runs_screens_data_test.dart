@@ -110,6 +110,8 @@ void main() {
     await tester.tap(_rows);
     await tester.pumpAndSettle();
     expect(find.text('Balloon Touch results'), findsOneWidget);
+    // No otNote loader, as in the OT web app: no card.
+    expect(find.text('FROM YOUR THERAPIST'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Balloon 2, ')), findsWidgets);
     expect(_backToPlan, findsOneWidget);
 

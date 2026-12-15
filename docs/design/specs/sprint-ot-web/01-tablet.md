@@ -120,11 +120,13 @@ The sub-line under the title reads "Set by your therapist. **{done} of {total} d
 
 ![Profile](images/tablet/T3-profile.png)
 
+_The T3 and T5 confirm mockups still show "Practising since"; the text in this spec wins over the image._
+
 - Header: the standard 112 px gradient header, back "Back to home", eyebrow "MY PROFILE", title = full name.
 - Left column (400 px, `panel`): photo 236 px circle with a 6 px white ring; **Change photo** button (76 tall, gradient, camera icon, 24/900); caption "Your therapist sees this photo too."
 - Right column:
   - **Streak card** (gradient): flame in a translucent circle, eyebrow "YOUR STREAK", "{n}-day streak" (46/900), "Every plan finished for {n} plan days in a row." Below it, the **last 7 days** strip: day letter + 40 px circle. A done Plan day shows a white circle with a teal tick. Today, if in progress, shows a dashed ring labelled "Today". A rest day shows a small grey dot (Rosa). A missed day shows an empty outline (it resets the Streak, so only days after the reset are ticked).
-  - **Info card:** "PATIENT ID" P-001 (34/900 `tealLink`), "PRACTISING SINCE" Oct 2, 2026, and small text "Birthday: March 14".
+  - **Info card:** "PATIENT ID" P-001 (34/900 `tealLink`), "STARTED" Oct 2, 2026, and small text "Birthday: March 14".
   - Bottom-right: the discreet text link **"Un-pair this tablet (for your OT)"** with a lock icon, ≥ 48 px tall, `inkMuted`. Tap → T6.
 
 ### Change photo sheet
@@ -180,7 +182,7 @@ Layout: left gradient panel 440 px (logo, "FIRST-TIME SETUP", "Set up this table
 
 **Error** (`T5-pair-error.png`): the PIN boxes and ID field turn `redDeep`, plus a pink alert: "That Patient ID and Setup PIN don't match. Check both on the Patient's Profile tab in the OT web app, then try again." Keep the entered ID and clear the PIN on the next key press. After 5 failures in 15 minutes the server returns `429`: show "Too many tries. Please wait 15 minutes, or reset the PIN in the OT web app." No network: "Can't reach the clinic. Check the Wi-Fi and try again."
 
-**Step 2, confirm** (`T5-pair-confirm.png`): photo 168, "Pair this tablet to" / "**Evelyn Hart (P-001)?**" (46/900), "Born March 14, 1952 · Practising since Oct 2, 2026", **Pair** (84 tall), "Not {first}? Go back".
+**Step 2, confirm** (`T5-pair-confirm.png`): photo 168, "Pair this tablet to" / "**Evelyn Hart (P-001)?**" (46/900), "Born March 14, 1952 · Started Oct 2, 2026", **Pair** (84 tall), "Not {first}? Go back".
 - Pair calls `POST /pairing/confirm`, stores the device token in secure storage, pulls `TabletState`, then `go('/')`.
 
 **Acceptance**

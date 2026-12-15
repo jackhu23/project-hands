@@ -1,14 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:intl/intl.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import 'balloon_touch/hub_screen.dart';
+import 'cloud/cloud_backend.dart';
+import 'cloud/cloud_download.dart';
 import 'database.dart';
 import 'models.dart';
+import 'pairing/pairing_screen.dart';
 import 'plan_rules.dart';
+import 'profile/profile_screen.dart';
+import 'sync/upload_outbox.dart';
 import 'theme.dart';
+import 'therapist/my_therapist_screen.dart';
+import 'todays_plan.dart';
 import 'widgets/line_icon.dart';
+import 'widgets/dashed_border.dart';
 
 // Red line icons from the Home mockup (docs/design/reference_mockups).
 const _balloonIcon =
@@ -26,37 +37,186 @@ const _flameIcon =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22c4 0 7-2.8 7-7 0-3-1.8-5-3-6.5-.4 1.5-1.3 2.5-2.5 3C14 8 12.5 4.5 10 2 10 6 5 8.5 5 15c0 4.2 3 7 7 7z"/></svg>';
 
 /// What the Home header shows, as last cached: the Patient and their Streak.
-typedef _HeaderData = ({PatientProfile profile, Streak streak});
+typedef _HeaderData = ({
+  PatientProfile profile,
+  Streak streak,
+  PlanProgress progress,
+  String? nextPlanDay,
+});
 
 /// Home, "Today's plan": the hero with the Plan, and a card per Exercise.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.database,
+    required this.backend,
     required this.patientId,
+    this.onRefresh,
+    this.outbox,
   });
 
   final HandsDatabase database;
+  final CloudBackend backend;
   final String patientId;
+
+  /// Opening Home, returning to the foreground and pull-to-refresh call it
+  /// before Home re-reads the local database. Defaults to a [CloudDownload].
+  final Future<void> Function()? onRefresh;
+
+  /// The app's, which sends ended runs. The offline note shows while its
+  /// last send or the [CloudDownload]'s last refresh failed, and either one
+  /// finding the session ended sends the tablet back to Pairing.
+  final UploadOutbox? outbox;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  late Future<_HeaderData?> _header = _loadHeader();
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  /// What Home last loaded; null while loading or with nothing cached.
+  _HeaderData? _last;
+
+  /// Whether the first load has finished, so "nothing cached" isn't loading.
+  bool _loaded = false;
+
+  /// Shows the "+1" beside the Streak badge until it finishes.
+  bool _plusOne = false;
 
   HandsDatabase get database => widget.database;
+  late final _download = CloudDownload(database, widget.backend);
   String get patientId => widget.patientId;
 
-  Future<_HeaderData?> _loadHeader() async {
-    final state = await database.cachedPatientState();
-    if (state == null || state.profile.patientId != patientId) return null;
-    final runs = await database.runsForPatient(patientId);
-    return (
-      profile: state.profile,
-      streak: streak(state.planHistory, runs, DateTime.now()),
+  /// Both syncs' failures, for the offline note, and their ended sessions.
+  late final _syncFailed = [_download.failed, ?widget.outbox?.failed];
+  late final _sessionEnded = [
+    _download.sessionEnded,
+    ?widget.outbox?.sessionEnded,
+  ];
+  var _leftForPairing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    for (final ended in _sessionEnded) {
+      ended.addListener(_onSessionEnded);
+    }
+    // The cache shows at once, then whatever the download brings.
+    unawaited(_reload().then((_) => _refresh()));
+  }
+
+  Animation<double>? _covered;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Home shows again once whatever covered it has gone.
+    final a = ModalRoute.of(context)?.secondaryAnimation;
+    if (a == _covered) return;
+    _covered?.removeStatusListener(_onCovered);
+    _covered = a?..addStatusListener(_onCovered);
+  }
+
+  void _onCovered(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) {
+      unawaited(_reload());
+      _onSessionEnded();
+    }
+  }
+
+  /// The OT ended this tablet's session (a PIN reset on the web): back to
+  /// Pairing, keeping unsent runs. Waits until Home shows, so a run under
+  /// way isn't torn down. shortcut: a dialog (PopupRoute) directly over Home
+  /// doesn't drive _onCovered, so Home would stay after it closes; none
+  /// opens there today.
+  void _onSessionEnded() {
+    if (_leftForPairing || !mounted) return;
+    if (!_sessionEnded.any((ended) => ended.value)) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _leftForPairing = true;
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => PairingScreen(
+            database: database,
+            backend: widget.backend,
+            unpairedByOt: true,
+          ),
+        ),
+        (_) => false,
+      ),
     );
+  }
+
+  @override
+  void dispose() {
+    for (final ended in _sessionEnded) {
+      ended.removeListener(_onSessionEnded);
+    }
+    _covered?.removeStatusListener(_onCovered);
+    WidgetsBinding.instance.removeObserver(this);
+    _download.dispose();
+    super.dispose();
+  }
+
+  /// A tablet left on Home overnight must not show yesterday's Plan, nor
+  /// miss what the OT changed meanwhile.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_reload().then((_) => _refresh()));
+    }
+  }
+
+  Future<void> _reload() async {
+    final state = await database.cachedPatientState();
+    if (state == null || state.profile.patientId != patientId) {
+      if (mounted) {
+        setState(() {
+          _last = null;
+          _loaded = true;
+        });
+      }
+      return;
+    }
+    final runs = await database.runsForPatient(patientId);
+    final now = DateTime.now();
+    final data = (
+      profile: state.profile,
+      streak: streak(state.planHistory, runs, now),
+      progress: planProgress(state.planHistory, runs, now),
+      nextPlanDay: nextPlanDayName(state.planHistory.lastOrNull?.plan, now),
+    );
+    // The "+1" plays the first time Home sees today's Plan finished, and
+    // only while Home shows: not under the Run summary it just opened.
+    final play =
+        mounted &&
+        (ModalRoute.of(context)?.isCurrent ?? true) &&
+        data.streak.advancedToday &&
+        await database.claimPlusOne(state.profile.patientId, now);
+    if (mounted) {
+      setState(() {
+        _last = data;
+        _loaded = true;
+        if (play) _plusOne = true;
+      });
+    }
+  }
+
+  Future<void> _startItem(PlanItem item) async {
+    await startBalloonTouchRun(
+      context,
+      database,
+      patientId,
+      balloonCount: item.trials,
+      difficultyLevel: item.difficultyLevel,
+    );
+    if (mounted) await _reload();
+  }
+
+  Future<void> _refresh() async {
+    await (widget.onRefresh ?? _download.refresh)();
+    if (mounted) await _reload();
   }
 
   /// Opens [page], and refreshes the header when the Patient comes back: a
@@ -65,31 +225,43 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => page()));
     if (!mounted) return;
-    final header = _loadHeader();
-    setState(() {
-      _header = header;
-    });
+    unawaited(_reload());
   }
 
   Future<void> _clearAll(BuildContext context) async {
     await database.clearAll();
     if (!context.mounted) return;
-    final header = _loadHeader();
-    setState(() {
-      _header = header;
-    });
+    unawaited(_reload());
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('All data cleared')));
   }
 
+  /// [card], as a skeleton while Home loads; still tappable.
+  Widget _skeleton(Widget card) =>
+      Skeletonizer(enabled: !_loaded, ignorePointers: false, child: card);
+
   @override
   Widget build(BuildContext context) {
+    final progress = _last?.progress;
+    final next = progress?.next;
+    final planned = next != null && canStart(next);
+    final finished = progress != null && allDone(progress);
     final cards = [
       _ExerciseCard(
         icon: _balloonIcon,
-        eyebrow: 'READY WHEN YOU ARE',
+        eyebrow: planned
+            ? 'NEXT UP · RUN ${progress!.done.length + 1} OF ${progress.total}'
+            : finished
+            ? 'PRACTISE ANY TIME'
+            : 'READY WHEN YOU ARE',
         title: 'Balloon Touch',
-        body: 'Pop each balloon with one finger.',
+        body: planned
+            ? 'Level ${next.difficultyLevel} · ${next.trials} '
+                  '${next.trials == 1 ? 'balloon' : 'balloons'}'
+            : finished
+            ? "Extra practice is always welcome. It won't change your plan."
+            : 'Pop each balloon with one finger.',
+        highlight: planned,
         cta: 'Start',
         onTap: () => _open(
           context,
@@ -118,7 +290,7 @@ class _HomeScreenState extends State<HomeScreen> {
             HandsSizes.heroMinH,
             HandsSizes.heroMaxH,
           );
-          return Stack(
+          final stack = Stack(
             // Every child is positioned, so the Stack fills the screen and
             // the cards below the hero still take taps.
             children: [
@@ -126,23 +298,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 left: 0,
                 right: 0,
                 top: 0,
-                child: FutureBuilder(
-                  future: _header,
-                  builder: (context, snapshot) => _Hero(
-                    height: heroH,
-                    header: snapshot.data,
-                    onProfile: () => _open(
-                      context,
-                      () => const _PlaceholderPage('Patient profile'),
+                child: _Hero(
+                  height: heroH,
+                  header: _last,
+                  loaded: _loaded,
+                  plusOne: _plusOne,
+                  onPlusOneDone: () => setState(() => _plusOne = false),
+                  onStart: _startItem,
+                  onProfile: () => _open(
+                    context,
+                    () => ProfileScreen(
+                      database: database,
+                      backend: widget.backend,
+                      onPhotoChanged: _refresh,
                     ),
-                    onTherapist: () => _open(
-                      context,
-                      () => const _PlaceholderPage('My therapist'),
-                    ),
-                    // Compiled out of release builds, so a Patient can't wipe
-                    // their history.
-                    onClearAll: kDebugMode ? () => _clearAll(context) : null,
                   ),
+                  onTherapist: () => _open(
+                    context,
+                    () => MyTherapistScreen(database: database),
+                  ),
+                  // Compiled out of release builds, so a Patient can't wipe
+                  // their history.
+                  onClearAll: kDebugMode ? () => _clearAll(context) : null,
                 ),
               ),
               Positioned(
@@ -161,10 +338,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       spacing: HandsSizes.gap,
                       children: [
                         for (final (i, card) in cards.indexed)
+                          // The skeleton sits inside the entrance, so loading
+                          // doesn't replay it.
                           Expanded(
                             child: still
-                                ? card
-                                : card
+                                ? _skeleton(card)
+                                : _skeleton(card)
                                       .animate(delay: HandsMotion.stagger * i)
                                       .fadeIn(duration: HandsMotion.entrance)
                                       .slideY(
@@ -179,7 +358,33 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              Positioned(
+                left: HandsSizes.heroPadH,
+                right: HandsSizes.heroPadH,
+                bottom: HandsSizes.gapXS,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge(_syncFailed),
+                  builder: (_, _) => Center(
+                    child: _syncFailed.any((failed) => failed.value)
+                        ? const OfflineNote()
+                        : const SizedBox(),
+                  ),
+                ),
+              ),
             ],
+          );
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            backgroundColor: HandsColors.white,
+            color: HandsColors.tealDeep,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                width: box.maxWidth,
+                height: box.maxHeight,
+                child: stack,
+              ),
+            ),
           );
         },
       ),
@@ -191,6 +396,10 @@ class _Hero extends StatelessWidget {
   const _Hero({
     required this.height,
     required this.header,
+    required this.loaded,
+    required this.plusOne,
+    required this.onPlusOneDone,
+    required this.onStart,
     required this.onProfile,
     required this.onTherapist,
     required this.onClearAll,
@@ -198,12 +407,26 @@ class _Hero extends StatelessWidget {
 
   final double height;
   final _HeaderData? header;
+
+  /// False while Home first loads; with [header] null after, nothing is cached.
+  final bool loaded;
+  final bool plusOne;
+  final VoidCallback onPlusOneDone;
+  final void Function(PlanItem item) onStart;
   final VoidCallback onProfile, onTherapist;
   final VoidCallback? onClearAll;
 
   @override
   Widget build(BuildContext context) {
     final date = DateFormat('EEEE · d MMMM').format(DateTime.now());
+    final progress =
+        header?.progress ??
+        (loaded ? const PlanProgress(PlanDay.noPlan, [], []) : null);
+    final done = progress != null && allDone(progress);
+    final subline = planSubline(
+      progress,
+      header?.profile.fullName.trim().split(RegExp(r'\s+')).first ?? '',
+    );
     return Container(
       height: height,
       decoration: const BoxDecoration(gradient: HandsGradients.brand),
@@ -239,11 +462,22 @@ class _Hero extends StatelessWidget {
                       spacing: HandsSizes.headerItemGap,
                       children: [
                         if (header case final h? when h.streak.days > 0)
-                          Flexible(child: _StreakBadge(h.streak)),
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: HandsSizes.gapXS,
+                              children: [
+                                Flexible(child: _StreakBadge(h.streak)),
+                                if (plusOne) PlusOneChip(onDone: onPlusOneDone),
+                              ],
+                            ),
+                          ),
                         if (header case final h?)
                           Flexible(
                             child: _PatientChip(h.profile, onTap: onProfile),
-                          ),
+                          )
+                        else if (!loaded)
+                          const Flexible(child: _PatientChipSkeleton()),
                         Flexible(child: _TherapistButton(onTherapist)),
                       ],
                     ),
@@ -252,44 +486,60 @@ class _Hero extends StatelessWidget {
               ],
             ),
             const SizedBox(height: HandsSizes.heroGap),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: HandsSizes.gapS,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HandsSizes.pillPadH,
-                          vertical: HandsSizes.pillPadV,
-                        ),
-                        decoration: BoxDecoration(
-                          color: HandsColors.pinkPill,
-                          borderRadius: BorderRadius.circular(
-                            HandsSizes.radiusPill,
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: HandsSizes.gapS,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HandsSizes.pillPadH,
+                            vertical: HandsSizes.pillPadV,
+                          ),
+                          decoration: BoxDecoration(
+                            color: HandsColors.pinkPill,
+                            borderRadius: BorderRadius.circular(
+                              HandsSizes.radiusPill,
+                            ),
+                          ),
+                          child: Text(
+                            date.toUpperCase(),
+                            style: HandsText.pill,
                           ),
                         ),
-                        child: Text(date.toUpperCase(), style: HandsText.pill),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text("Today's plan", style: HandsText.heroTitle),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: HandsSizes.gap),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: HandsSizes.planMaxW,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            done ? 'All done for today' : "Today's plan",
+                            style: done
+                                ? HandsText.heroTitle.copyWith(fontSize: 48)
+                                : HandsText.heroTitle,
+                          ),
+                        ),
+                        if (subline != null)
+                          Text(subline, style: HandsText.bodyOnTeal),
+                      ],
                     ),
-                    child: const _PlanChecklist(),
                   ),
-                ),
-              ],
+                  const SizedBox(width: HandsSizes.gap),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: HandsSizes.planMaxW,
+                      ),
+                      child: PlanPanel(
+                        progress: progress,
+                        nextPlanDay: header?.nextPlanDay,
+                        onStart: onStart,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -434,6 +684,29 @@ class _PatientChip extends StatelessWidget {
   }
 }
 
+/// The chip's placeholder while Home loads.
+class _PatientChipSkeleton extends StatelessWidget {
+  const _PatientChipSkeleton();
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: IgnorePointer(
+      child: Skeletonizer(
+        containersColor: HandsColors.skeleton,
+        child: _PatientChip(
+          PatientProfile(
+            patientId: '',
+            fullName: 'Loading name',
+            birthday: DateTime(2000),
+            startDate: DateTime(2000),
+          ),
+          onTap: () {},
+        ),
+      ),
+    ),
+  );
+}
+
 class _TherapistButton extends StatelessWidget {
   const _TherapistButton(this.onPressed);
 
@@ -460,43 +733,6 @@ class _TherapistButton extends StatelessWidget {
   );
 }
 
-/// An empty page until the Patient profile and My therapist pages land.
-class _PlaceholderPage extends StatelessWidget {
-  const _PlaceholderPage(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title, style: HandsText.sectionTitle)),
-  );
-}
-
-/// Today's Plan. No Plan can be set yet, so it shows its empty state.
-class _PlanChecklist extends StatelessWidget {
-  const _PlanChecklist();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(HandsSizes.gapXS),
-    decoration: BoxDecoration(
-      color: HandsColors.onTealFill,
-      border: Border.all(color: HandsColors.onTealLine),
-      borderRadius: BorderRadius.circular(HandsSizes.radiusCard),
-    ),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: HandsSizes.planRowH),
-      padding: const EdgeInsets.symmetric(horizontal: HandsSizes.pillPadH),
-      alignment: Alignment.centerLeft,
-      child: Text(
-        "Your therapist hasn't set a plan yet",
-        style: HandsText.bodyOnTeal,
-      ),
-    ),
-  );
-}
-
 /// An Exercise's card. Without [onTap] it is a dashed placeholder.
 class _ExerciseCard extends StatelessWidget {
   const _ExerciseCard({
@@ -506,10 +742,14 @@ class _ExerciseCard extends StatelessWidget {
     required this.body,
     this.cta,
     this.onTap,
+    this.highlight = false,
   });
 
   final String icon, eyebrow, title, body;
   final String? cta;
+
+  /// The Plan's next run: a panel fill and a stronger border.
+  final bool highlight;
   final VoidCallback? onTap;
 
   @override
@@ -569,11 +809,16 @@ class _ExerciseCard extends StatelessWidget {
     );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: HandsColors.white,
+        color: highlight ? HandsColors.panel : HandsColors.white,
         borderRadius: radius,
         border: placeholder
             ? null
-            : Border.all(color: HandsColors.border, width: HandsSizes.borderW),
+            : Border.all(
+                color: highlight
+                    ? HandsColors.borderStrong
+                    : HandsColors.border,
+                width: HandsSizes.borderW,
+              ),
         boxShadow: const [
           BoxShadow(
             color: HandsColors.shadow,
@@ -584,7 +829,7 @@ class _ExerciseCard extends StatelessWidget {
       ),
       child: placeholder
           ? CustomPaint(
-              foregroundPainter: _DashedBorder(),
+              foregroundPainter: DashedBorder(),
               child: Semantics(hint: 'Not available yet', child: content),
             )
           : Material(
@@ -597,29 +842,4 @@ class _ExerciseCard extends StatelessWidget {
             ),
     );
   }
-}
-
-class _DashedBorder extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = HandsColors.borderStrong
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = HandsSizes.dashedBorderW;
-    final outline = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          (Offset.zero & size).deflate(HandsSizes.dashedBorderW / 2),
-          const Radius.circular(HandsSizes.radiusCard),
-        ),
-      );
-    for (final metric in outline.computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += HandsSizes.dash * 2) {
-        canvas.drawPath(metric.extractPath(d, d + HandsSizes.dash), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorder old) => false;
 }

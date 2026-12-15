@@ -8,6 +8,7 @@ import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/balloon_touch/pop_sound.dart';
 import 'package:hands/models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:wakelock_plus_platform_interface/wakelock_plus_platform_interface.dart';
 
@@ -25,10 +26,12 @@ class FakeWakelock extends WakelockPlusPlatformInterface {
 final wakelock = FakeWakelock();
 
 class FakePopSound implements PopSound {
+  bool enabled = true;
   @override
-  Future<bool> prepare(String patientId) async => true;
+  Future<bool> prepare(String patientId) async => enabled;
   @override
-  Future<void> setEnabled(String patientId, bool enabled) async {}
+  Future<void> setEnabled(String patientId, bool value) async =>
+      enabled = value;
   @override
   Future<void> play() async {}
   @override
@@ -100,6 +103,22 @@ Future<String> pairTablet(HandsDatabase db, {bool plan = true}) async {
   return s.profile.patientId;
 }
 
+/// An OT note at the 280-character limit the cloud schema allows.
+final longNote = List.filled(28, 'Keep it up!').join(' ').substring(0, 280);
+
+/// Replaces the cached OT note on [db], leaving the rest as paired.
+Future<void> cacheOtNote(HandsDatabase db, OtNote? note) async {
+  final s = evelynState();
+  await db.cachePatientState((
+    profile: s.profile,
+    paired: s.paired,
+    planHistory: s.planHistory,
+    otNote: note,
+    nextAppointment: s.nextAppointment,
+    ot: s.ot,
+  ));
+}
+
 /// Launches the app as `main` does, on [database] or a fresh in-memory one,
 /// on a landscape tablet of [size] logical pixels. The Patient has no Plan
 /// unless [plan] is true.
@@ -109,6 +128,7 @@ Future<HandsDatabase> pumpApp(
   Size size = const Size(1280, 800),
   bool plan = false,
 ]) async {
+  SharedPreferences.setMockInitialValues({});
   popSoundFactory = FakePopSound.new;
   addTearDown(() => popSoundFactory = DevicePopSound.new);
   tester.view.physicalSize = size;

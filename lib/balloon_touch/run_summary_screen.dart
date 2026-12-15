@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../database.dart';
+import '../models.dart';
 import '../theme.dart';
+import '../therapist/ot_note_card.dart';
 import '../widgets/gradient_header.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
@@ -21,6 +23,7 @@ typedef _Loaded = ({
   String? patientId,
   PatientPlanStreak? planStreak,
   List<({int trial, Offset at})> misses,
+  OtNote? note,
 });
 
 /// Shown while the run loads, in the shape of a real one.
@@ -63,6 +66,7 @@ final _placeholder = (
   patientId: null,
   planStreak: null,
   misses: const <({int trial, Offset at})>[],
+  note: null,
 );
 
 /// Where each Miss of an Exercise Run lifted off, in play-area pixels, as
@@ -84,6 +88,7 @@ class RunSummaryScreen extends StatefulWidget {
     required this.runs,
     required this.missLiftOffs,
     required this.runId,
+    this.otNote,
     this.backLabel = 'Back to my progress',
     this.onBack,
     this.onBackToPlan,
@@ -93,6 +98,8 @@ class RunSummaryScreen extends StatefulWidget {
     this.loadPlanStreak,
     this.showPatientResult = false,
     this.celebrate = false,
+    this.headerTrailing,
+    this.panel = false,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them; the
@@ -107,6 +114,10 @@ class RunSummaryScreen extends StatefulWidget {
   final Future<PatientPlanStreak?> Function(String patientId)? loadPlanStreak;
   final bool showPatientResult, celebrate;
 
+  /// The Patient's OT note, shown in a "From your therapist" card; null
+  /// hides the card, as in the OT web app.
+  final Future<OtNote?> Function()? otNote;
+
   /// Where the header Back goes, read out.
   final String backLabel;
 
@@ -119,6 +130,13 @@ class RunSummaryScreen extends StatefulWidget {
   /// The Patient's Go again, given only straight after the run, which is
   /// also when the entry motion plays; null hides it.
   final VoidCallback? onGoAgain;
+
+  /// Replaces the header's logo, for the OT web app's Newer and Older run.
+  final Widget? headerTrailing;
+
+  /// The OT web app's side panel: the header names the run's date and
+  /// Level, and the body stacks so it fits a narrow panel.
+  final bool panel;
 
   @override
   State<RunSummaryScreen> createState() => _RunSummaryScreenState();
@@ -151,6 +169,8 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
   }
 
   Future<_Loaded?> _load() async {
+    // Started first so the cache read runs alongside the run's queries.
+    final note = _note();
     final runs = await widget.runs();
     final r = runs.where((r) => r.run.id == widget.runId).firstOrNull;
     if (r == null) return null;
@@ -182,7 +202,18 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             at: Offset(m.at.dx / area.width, m.at.dy / area.height),
           ),
       ],
+      note: await note,
     );
+  }
+
+  /// The OT note is extra: if it can't load, the run still shows, with the
+  /// card's empty state.
+  Future<OtNote?> _note() async {
+    try {
+      return await widget.otNote?.call();
+    } on Object {
+      return null;
+    }
   }
 
   void _onLoaded(_Loaded? loaded) {
@@ -206,6 +237,10 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   String? get _headerLabel => _run == null
       ? null
+      : widget.panel
+      ? '${_run!.exercise} run summary, '
+            '${DateFormat('d MMMM y').format(_run!.startedAt)}, '
+            '${_time(_run!)}, Level ${_run!.difficultyLevel}'
       : '${_run!.exercise} results, '
             '${DateFormat('d MMMM y').format(_run!.startedAt)}, ${_time(_run!)}';
 
@@ -241,12 +276,21 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
         body: Column(
           children: [
             GradientHeader(
-              eyebrow: 'RUN SUMMARY',
-              title: _run == null ? '' : '${_run!.exercise} results',
-              subtitle: _subtitle,
+              eyebrow: widget.panel
+                  ? '${_run?.exercise.toUpperCase() ?? ''} · RUN SUMMARY'
+                  : 'RUN SUMMARY',
+              title: _run == null
+                  ? ''
+                  : widget.panel
+                  ? '${DateFormat('MMM d, y').format(_run!.startedAt)} · '
+                        '${_time(_run!)} · Level ${_run!.difficultyLevel}'
+                  : '${_run!.exercise} results',
+              subtitle: widget.panel ? null : _subtitle,
               semanticsLabel: _headerLabel,
               backLabel: widget.backLabel,
               onBack: _back,
+              showBack: !widget.panel,
+              trailing: widget.headerTrailing,
             ),
             Expanded(
               child: SafeArea(
@@ -331,6 +375,30 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
 
   Widget _body(_Loaded loaded) {
     final s = loaded.summary;
+    if (widget.panel) {
+      return SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: HandsSizes.summaryGap,
+          children: [
+            _banner(s),
+            _stats(s),
+            SizedBox(height: 300, child: _chart(s)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: HandsSizes.summaryGap,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: SizedBox(height: 380, child: _map(s, loaded.misses)),
+                ),
+                Expanded(flex: 2, child: _detail(s)),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: HandsSizes.gap,
@@ -354,6 +422,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
             spacing: HandsSizes.summaryGap,
             children: [
               Expanded(child: _rise(3, _map(s, loaded.misses))),
+              if (widget.otNote != null) _rise(4, OtNoteCard(loaded.note)),
               _rise(4, _detail(s)),
               if (widget.onBackToPlan != null || widget.onGoAgain != null)
                 _rise(5, _buttons()),

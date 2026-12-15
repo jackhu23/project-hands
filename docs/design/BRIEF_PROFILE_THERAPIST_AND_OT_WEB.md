@@ -111,7 +111,7 @@ States to show:
 
 ### T3. Patient profile (new)
 - Large photo with **one big "Change photo"** button, which opens a two-option sheet: **Take a photo** / **Choose from gallery**. No cropping UI.
-- Full name, **Patient ID** (P-001), Start date ("Practising since Oct 2, 2026"), current **Streak** shown prominently and celebratorily ("12-day streak: every Plan finished for 12 Plan days in a row").
+- Full name, **Patient ID** (P-001), Start date ("Patient since Oct 2, 2026" on OT web, "Started Oct 2, 2026" on the tablet), current **Streak** shown prominently and celebratorily ("12-day streak: every Plan finished for 12 Plan days in a row").
 - Birthday may appear in small text.
 - At the bottom, a discreet text link **"Un-pair this tablet"**, for the OT only. It opens T6.
 

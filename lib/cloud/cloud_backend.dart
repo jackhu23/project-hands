@@ -82,12 +82,14 @@ abstract interface class CloudBackend {
 
   Future<List<PatientListRow>> patients();
 
-  /// Assigns the next Patient ID and a new setup PIN.
+  /// Assigns the next Patient ID and a new setup PIN. With a [plan], it is
+  /// saved in the same call: if it fails, no Patient is created.
   Future<({PatientProfile profile, String setupPin})> createPatient({
     required String fullName,
     required DateTime birthday,
     required DateTime startDate,
     Uint8List? photo,
+    Plan? plan,
   });
 
   Future<void> updatePatient(

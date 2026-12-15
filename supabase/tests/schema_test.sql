@@ -51,6 +51,29 @@ begin
   assert has_sequence_privilege(
     'service_role', 'public.patient_number', 'usage, select'
   ), 'service_role can''t use the Patient ID sequence';
+  -- Anyone who could call this could sign any Auth user out.
+  foreach role in array array['anon', 'authenticated'] loop
+    assert not has_function_privilege(
+      role, 'public.revoke_patient_sessions(uuid)', 'execute'
+    ), role || ' can revoke sessions';
+  end loop;
+  assert has_function_privilege(
+    'service_role', 'public.revoke_patient_sessions(uuid)', 'execute'
+  ), 'service_role can''t revoke sessions';
+  -- Signed-in users ask which of their Patients are paired; anon can't.
+  assert not has_function_privilege(
+    'anon', 'public.paired_patient_ids()', 'execute'
+  ), 'anon can ask which Patients are paired';
+  assert has_function_privilege(
+    'authenticated', 'public.paired_patient_ids()', 'execute'
+  ), 'authenticated can''t ask which Patients are paired';
+  -- Tablets upload runs; anon can't.
+  assert not has_function_privilege(
+    'anon', 'public.upload_run(jsonb)', 'execute'
+  ), 'anon can upload a run';
+  assert has_function_privilege(
+    'authenticated', 'public.upload_run(jsonb)', 'execute'
+  ), 'authenticated can''t upload a run';
 end;
 $$;
 

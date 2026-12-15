@@ -17,6 +17,8 @@ class GradientHeader extends StatelessWidget {
     this.onTab,
     this.backLabel = 'Back',
     this.onBack,
+    this.trailing,
+    this.showBack = true,
   });
 
   final String eyebrow, title;
@@ -31,6 +33,12 @@ class GradientHeader extends StatelessWidget {
 
   /// Pops when null.
   final VoidCallback? onBack;
+
+  /// Shown in place of the logo, as in the OT web app's Run summary panel.
+  final Widget? trailing;
+
+  /// False when [trailing] holds its own close button.
+  final bool showBack;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -51,20 +59,21 @@ class GradientHeader extends StatelessWidget {
             Row(
               spacing: HandsSizes.headerGap,
               children: [
-                IconButton(
-                  onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-                  tooltip: backLabel,
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(HandsSizes.backButton),
-                    backgroundColor: HandsColors.onTealFill,
-                    side: const BorderSide(color: HandsColors.onTealLine),
+                if (showBack)
+                  IconButton(
+                    onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+                    tooltip: backLabel,
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(HandsSizes.backButton),
+                      backgroundColor: HandsColors.onTealFill,
+                      side: const BorderSide(color: HandsColors.onTealLine),
+                    ),
+                    icon: lineIcon(
+                      backIcon,
+                      HandsColors.white,
+                      HandsSizes.ctaIcon,
+                    ),
                   ),
-                  icon: lineIcon(
-                    backIcon,
-                    HandsColors.white,
-                    HandsSizes.ctaIcon,
-                  ),
-                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -89,11 +98,12 @@ class GradientHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                Image.asset(
-                  'assets/logos/carle-health-white.png',
-                  height: HandsSizes.headerLogoH,
-                  semanticLabel: 'Carle Health',
-                ),
+                trailing ??
+                    Image.asset(
+                      'assets/logos/carle-health-white.png',
+                      height: HandsSizes.headerLogoH,
+                      semanticLabel: 'Carle Health',
+                    ),
               ],
             ),
             if (tabs.isNotEmpty)

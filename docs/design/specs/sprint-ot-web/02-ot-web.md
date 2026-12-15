@@ -22,7 +22,7 @@ Every signed-in page uses this shell (see any W3/W4 image):
 └─────────────────────────────┴─────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Sidebar:** full-height vertical brand gradient (180°), 300 px (`flex: 1 1 300px`; it wraps above the content on narrow screens), padding 24/16, gap 12. **No "HANDS · OT" tag** (removed in review).
+- **Sidebar:** full-height vertical brand gradient (180°), 300 px, padding 24/16, gap 12. It always stays beside the content: below 1200 px wide (`webNarrowBelow`) it narrows to 240 px (`webSidebarNarrowW`) rather than wrapping above, so a resize never remounts the page and loses unsaved edits. A tab's side column (the Plan and Note previews, the Runs rail, the Profile PIN and tablet cards) drops below its main column when the tab is narrower than 760 px (`webSplitBelow`), and tabs, chips and Plan item controls wrap. The layout is supported down to about 768 px wide; narrower is out of scope. **No "HANDS · OT" tag** (removed in review).
 - **Search** (white input, 48 tall, search icon left, clear × right when it has text):
   - **Completion filter as you type**: on every keystroke, filter the list to Patients whose **full name or Patient ID contains** the typed text (case-insensitive, trimmed). Highlight the matched substring with a `#FFC9D2` background (`mark`).
   - The counter on the "YOUR PATIENTS" row shows "3" with no query, otherwise "{matches} of {total}".
@@ -107,7 +107,7 @@ Submit: `POST /patients` (with the optional `plan`). The photo uploads after cre
 
 ### Header (all tabs)
 
-White card: avatar 72; name (28/900 `tealHeading`); "**P-001** · Age 74 · Practising since Oct 2, 2026"; chips: Streak (pink, flame), "Active 2 hours ago" (`panel`; it turns pink `redDeep` with ⚠ at ≥ 3 days), "Tablet paired" (teal tint) or "Not paired" (`panel`). Right: **Edit Plan** (outline, goes to the Plan tab).
+White card: avatar 72; name (28/900 `tealHeading`); "**P-001** · Age 74 · Patient since Oct 2, 2026"; chips: Streak (pink, flame), "Active 2 hours ago" (`panel`; it turns pink `redDeep` with ⚠ at ≥ 3 days), "Tablet paired" (teal tint) or "Not paired" (`panel`). Right: **Edit Plan** (outline, goes to the Plan tab).
 
 Tabs row (inside the card, top border): **Runs (11) · Plan (3) · Profile · Note & appointment**. Active: `tealDeep` text + 3 px **red** underline. The counts are pills on `panel`. **Runs is the default tab** (changed in review).
 

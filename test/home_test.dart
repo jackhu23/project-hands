@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hands/database.dart';
 import 'package:hands/main.dart';
 import 'package:hands/models.dart';
+import 'package:hands/profile/profile_data.dart';
 
-import 'history_test.dart' show popBalloon, startRun, tapAndSettle;
+import 'history_test.dart' show popBalloon, tapAndSettle;
 import 'tablet_sizes.dart';
 import 'test_app.dart';
 
@@ -96,16 +97,52 @@ void main() {
     }
   });
 
-  testWidgets('the Patient chip opens the Patient profile page', (
-    tester,
-  ) async {
+  testWidgets('the Patient chip opens the Patient profile', (tester) async {
     await pumpApp(tester);
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
     await settle(tester);
 
-    expect(find.text("Today's plan"), findsNothing);
+    expect(find.text('MY PROFILE'), findsOneWidget);
+    // Close the screen so drift's stream clean-up timer fires.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
+
+  testWidgets('a photo picked on the profile shows on the Home chip', (
+    tester,
+  ) async {
+    final db = await pumpApp(tester);
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('My profile, Evelyn'));
+    await settle(tester);
+
+    // The profile reads the database for real, which fake time can't wait for.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+    await tester.runAsync(() => db.savePhoto(Uint8List.fromList([9, 8, 7])));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Back to home'));
+    await settle(tester);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await settle(tester);
+
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is MemoryImage &&
+            (w.image as MemoryImage).bytes.toString() == '[9, 8, 7]',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('My therapist opens its page, with no lock and no settings', (
@@ -118,6 +155,8 @@ void main() {
     await tester.tap(find.text('My therapist'));
     await settle(tester);
 
+    expect(find.text('MY THERAPIST'), findsOneWidget);
+    expect(find.text('(217) 555-0142'), findsOneWidget);
     expect(find.text("Today's plan"), findsNothing);
     expect(find.text('Clear all data'), findsNothing);
   });
@@ -310,7 +349,9 @@ void main() {
       await settle(tester);
       expect(find.bySemanticsLabel('Streak: 1 day'), findsOneWidget);
 
-      await startRun(tester);
+      // The hub now lists the Plan's run above the free setup: start that.
+      await tapAndSettle(tester, find.text('Balloon Touch'));
+      await tapAndSettle(tester, find.text('Start').first);
       await popBalloon(tester);
       await tapAndSettle(tester, find.text('Back to my exercises'));
 

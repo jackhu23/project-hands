@@ -17,6 +17,10 @@ class Patients extends Table {
   TextColumn get id => text()();
   DateTimeColumn get createdAt => dateTime()();
 
+  /// The local day (yyyy-MM-dd) the Home "+1" last played, so it plays once
+  /// per day even across restarts.
+  TextColumn get plusOnePlayedOn => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -191,6 +195,16 @@ class Ots extends Table {
   Set<Column> get primaryKey => {patientId};
 }
 
+/// The upload outbox (ADR 0003): ended Exercise Runs not yet stored in the
+/// cloud. A run leaves it only once its upload succeeds.
+@DataClassName('OutboxRow')
+class Outbox extends Table {
+  TextColumn get runId => text().references(ExerciseRuns, #id)();
+
+  @override
+  Set<Column> get primaryKey => {runId};
+}
+
 /// An ended Exercise Run with its Trials (by number), Actions and pauses.
 typedef RunRecord = ({
   ExerciseRunRow run,
@@ -218,6 +232,7 @@ typedef PatientPlanStreak = ({bool hasPlan, int? days});
     OtNotes,
     Appointments,
     Ots,
+    Outbox,
   ],
 )
 class HandsDatabase extends _$HandsDatabase {
@@ -250,8 +265,8 @@ class HandsDatabase extends _$HandsDatabase {
   }
 
   @override
-  // Earlier prototypes used both versions 3 and 4 for different schemas.
-  int get schemaVersion => 5;
+  // Earlier releases used version 5 for two different schemas.
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -272,6 +287,25 @@ class HandsDatabase extends _$HandsDatabase {
             variables: [Variable.withString(table.actualTableName)],
           ).getSingleOrNull();
           if (existing == null) await m.createTable(table);
+        }
+        final columns = await customSelect('PRAGMA table_info(patients)').get();
+        if (!columns.any(
+          (column) => column.read<String>('name') == 'plus_one_played_on',
+        )) {
+          await m.addColumn(patients, patients.plusOnePlayedOn);
+        }
+        final existingOutbox = await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+          variables: [Variable.withString(outbox.actualTableName)],
+        ).getSingleOrNull();
+        if (existingOutbox == null) {
+          await m.createTable(outbox);
+          // Older databases had only locally recorded runs. Queue their ended
+          // runs once; a database with an outbox can also hold cloud history.
+          await customStatement(
+            'INSERT INTO outbox (run_id) '
+            'SELECT id FROM exercise_runs WHERE outcome IS NOT NULL',
+          );
         }
       });
     },
@@ -294,10 +328,23 @@ class HandsDatabase extends _$HandsDatabase {
   });
 
   /// Replaces the cache of what the OT sets with [state], for the Patient
-  /// this tablet is paired to.
-  Future<void> cachePatientState(PatientState state) => transaction(() async {
+  /// this tablet is paired to, except a photo changed here after the
+  /// cloud's: the latest change wins (ADR 0003). With [onlyIfHeld] it
+  /// writes nothing once the Patient is gone, as after Un-pair.
+  Future<void> cachePatientState(
+    PatientState state, {
+    bool onlyIfHeld = false,
+  }) => transaction(() async {
     final p = state.profile;
     final id = p.patientId;
+    final held = await (select(
+      patientProfiles,
+    )..where((r) => r.patientId.equals(id))).getSingleOrNull();
+    if (onlyIfHeld && held == null) return;
+    final heldAt = held?.photoChangedAt;
+    final keepHeld =
+        heldAt != null &&
+        (p.photoChangedAt == null || heldAt.isAfter(p.photoChangedAt!));
     for (final table in _otSetTables) {
       await delete(table).go();
     }
@@ -313,8 +360,8 @@ class HandsDatabase extends _$HandsDatabase {
           fullName: p.fullName,
           birthday: p.birthday,
           startDate: p.startDate,
-          photo: p.photo,
-          photoChangedAt: p.photoChangedAt,
+          photo: keepHeld ? held!.photo : p.photo,
+          photoChangedAt: keepHeld ? heldAt : p.photoChangedAt,
         ),
       );
       for (final (i, v) in state.planHistory.indexed) {
@@ -370,6 +417,26 @@ class HandsDatabase extends _$HandsDatabase {
         ),
       );
     });
+  });
+
+  /// Stores the Patient's recorded history as downloaded on Pairing; runs
+  /// already here are left as they are, as ended runs never change.
+  ///
+  /// These runs are already in the cloud: the upload outbox must never
+  /// queue them, only runs this tablet recorded.
+  Future<void> cacheRuns(List<RecordedRun> runs) => batch((b) {
+    for (final r in runs) {
+      b.insertAll(sessions, [r.session], mode: InsertMode.insertOrIgnore);
+      b.insertAll(exerciseRuns, [r.run], mode: InsertMode.insertOrIgnore);
+      b.insertAll(trials, r.trials, mode: InsertMode.insertOrIgnore);
+      b.insertAll(pauses, r.pauses, mode: InsertMode.insertOrIgnore);
+      b.insertAll(actions, r.actions, mode: InsertMode.insertOrIgnore);
+      b.insertAll(
+        touchSamples,
+        r.touchSamples,
+        mode: InsertMode.insertOrIgnore,
+      );
+    }
   });
 
   /// What the OT set for the paired Patient, as last cached, or null before
@@ -471,6 +538,7 @@ class HandsDatabase extends _$HandsDatabase {
       await (update(sessions)..where((s) => s.id.equals(run.sessionId))).write(
         SessionsCompanion(endedAt: Value(endedAt)),
       );
+      await _queueUpload(run.id);
     }
   }
 
@@ -508,6 +576,11 @@ class HandsDatabase extends _$HandsDatabase {
         endedAt: session.endedAt,
       ),
     );
+    final outcome = switch (session.status) {
+      SessionStatus.completed => RunOutcome.completed,
+      SessionStatus.stopped => RunOutcome.stopped,
+      _ => null,
+    };
     await into(exerciseRuns).insertOnConflictUpdate(
       ExerciseRunRow(
         id: run.id,
@@ -519,13 +592,11 @@ class HandsDatabase extends _$HandsDatabase {
         areaHeight: run.area.height,
         startedAt: session.startedAt,
         endedAt: session.endedAt,
-        outcome: switch (session.status) {
-          SessionStatus.completed => RunOutcome.completed,
-          SessionStatus.stopped => RunOutcome.stopped,
-          _ => null,
-        },
+        outcome: outcome,
       ),
     );
+    // In the same transaction, so an ended run is always queued.
+    if (outcome != null) await _queueUpload(run.id);
     await batch((b) {
       b.insertAllOnConflictUpdate(trials, [
         for (final t in run.trials)
@@ -577,6 +648,70 @@ class HandsDatabase extends _$HandsDatabase {
       ]);
     });
   });
+
+  Future<void> _queueUpload(String runId) => into(outbox).insert(
+    OutboxCompanion.insert(runId: runId),
+    mode: InsertMode.insertOrIgnore,
+  );
+
+  /// How many ended runs haven't reached the cloud yet.
+  Future<int> unsentRuns() async => (await queuedRunIds()).length;
+
+  /// The IDs of the runs waiting in the outbox, oldest first.
+  Future<List<String>> queuedRunIds() async {
+    final queued =
+        await (select(exerciseRuns)..where(
+              (r) => r.id.isInQuery(
+                selectOnly(outbox)..addColumns([outbox.runId]),
+              ),
+            ))
+            .get();
+    // Sorted in Dart, as in runs.
+    queued.sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    return [for (final r in queued) r.id];
+  }
+
+  /// Everything recorded in the run, Touch Samples included, for upload;
+  /// null if it's gone, as after "Clear all data".
+  Future<RecordedRun?> recordedRun(String runId) => transaction(() async {
+    final run = await (select(
+      exerciseRuns,
+    )..where((r) => r.id.equals(runId))).getSingleOrNull();
+    if (run == null) return null;
+    final runTrials =
+        await (select(trials)
+              ..where((t) => t.exerciseRunId.equals(runId))
+              ..orderBy([(t) => OrderingTerm(expression: t.number)]))
+            .get();
+    final runActions = await (select(
+      actions,
+    )..where((a) => a.trialId.isIn(runTrials.map((t) => t.id)))).get();
+    return (
+      session: await (select(
+        sessions,
+      )..where((s) => s.id.equals(run.sessionId))).getSingle(),
+      run: run,
+      trials: runTrials,
+      pauses:
+          await (select(pauses)
+                ..where((p) => p.exerciseRunId.equals(runId))
+                ..orderBy([(p) => OrderingTerm(expression: p.number)]))
+              .get(),
+      actions: runActions,
+      touchSamples:
+          await (select(touchSamples)
+                ..where((s) => s.actionId.isIn(runActions.map((a) => a.id)))
+                ..orderBy([
+                  (s) => OrderingTerm(expression: s.actionId),
+                  (s) => OrderingTerm(expression: s.sequence),
+                ]))
+              .get(),
+    );
+  });
+
+  /// Takes an uploaded run off the outbox.
+  Future<void> dequeueRun(String runId) =>
+      (delete(outbox)..where((o) => o.runId.equals(runId))).go();
 
   /// The Difficulty Level of the newest Exercise Run, if any.
   Future<int?> lastDifficultyLevel() async {
@@ -651,6 +786,24 @@ class HandsDatabase extends _$HandsDatabase {
           at: Offset(r.read<double>('x'), r.read<double>('y')),
         ),
     ];
+  }
+
+  /// True the first time it's called on the local day of [day] for
+  /// [patientId], and records that; false after, so the "+1" plays once a day.
+  Future<bool> claimPlusOne(String patientId, DateTime day) async {
+    final d = day.toLocal();
+    final today =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+    // One UPDATE, so overlapping loads can't both win.
+    final changed =
+        await (update(patients)..where(
+              (p) =>
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNotValue(today) |
+                  p.id.equals(patientId) & p.plusOnePlayedOn.isNull(),
+            ))
+            .write(PatientsCompanion(plusOnePlayedOn: Value(today)));
+    return changed == 1;
   }
 
   /// Deletes every row, including the Patient: the debug "Clear all data"
