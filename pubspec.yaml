@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   animations: ^3.0.0
+  audioplayers: ^6.8.1
   drift: ^2.35.4
   drift_flutter: ^0.3.1
   flutter:
@@ -21,6 +22,7 @@ dependencies:
   go_router: ^18.2.0
   http: ^1.7.0
   intl: ^0.20.3
+  shared_preferences: ^2.5.6
   skeletonizer: ^3.0.0
   supabase_flutter: ^2.18.5
   wakelock_plus: ^1.8.2
@@ -43,6 +45,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logos/
+    - assets/audio/
   fonts:
     # Nunito, SIL Open Font License 1.1 (assets/fonts/Nunito-OFL.txt).
     - family: Nunito

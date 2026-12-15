@@ -13,7 +13,7 @@ import 'test_app.dart';
 /// The balloon pulses forever, so pumpAndSettle would never return.
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 2));
 }
 
 Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {

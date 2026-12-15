@@ -641,7 +641,9 @@ void main() {
     Size(1280, 800),
     Size(800, 1280),
   ]) {
-    testWidgets('the run and its Run summary fit $size', (tester) async {
+    testWidgets('the run and its patient finish page fit $size', (
+      tester,
+    ) async {
       await pumpApp(tester, null, size);
       await tester.tap(find.text('Balloon Touch'));
       await settle(tester);
@@ -664,7 +666,7 @@ void main() {
 
       await touch(tester, bodyCenter(tester));
       await settle(tester);
-      expect(find.text('RUN COMPLETE'), findsOneWidget);
+      expect(find.text('Practice complete!'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -749,7 +751,7 @@ void main() {
       expectPauseOverlay(tester);
     });
 
-    testWidgets('End this run lands on the stopped Run summary', (
+    testWidgets('End this run lands on the stopped patient page', (
       tester,
     ) async {
       await startRun(tester);
@@ -763,7 +765,7 @@ void main() {
 
       expect(session.status, SessionStatus.stopped);
       expect(find.byType(ExerciseScreen), findsNothing);
-      expect(find.text('RUN STOPPED'), findsOneWidget);
+      expect(find.text('Session ended'), findsOneWidget);
     });
 
     testWidgets('Resume brings back the same balloon at the same spot', (
