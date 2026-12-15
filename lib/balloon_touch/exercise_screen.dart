@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'balloon_illustration.dart';
 import 'exercise_demo.dart';
 import 'hub_screen.dart';
+import 'pop_sound.dart';
 import 'run_summary_screen.dart';
 import 'session.dart';
 
@@ -58,11 +59,26 @@ class _ExerciseScreenState extends State<ExerciseScreen>
 
   /// Holds the summary back for the last Pop's burst.
   Timer? _toSummary;
+  Timer? _arrivalCue;
+  final _sound = popSoundFactory();
+  bool? _soundEnabled;
+
+  Future<void> _prepareSound() async {
+    final enabled = await _sound.prepare(_session.patientId);
+    if (mounted) setState(() => _soundEnabled = enabled);
+  }
+
+  void _toggleSound() {
+    final enabled = _soundEnabled != true;
+    setState(() => _soundEnabled = enabled);
+    unawaited(_sound.setEnabled(_session.patientId, enabled));
+  }
 
   @override
   void initState() {
     super.initState();
     // The screen stays on, and the system bars out of reach, for the run.
+    unawaited(_prepareSound());
     WakelockPlus.enable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // Leaving the foreground pauses a running Exercise Run, as in the demo.
@@ -84,6 +100,8 @@ class _ExerciseScreenState extends State<ExerciseScreen>
   void dispose() {
     _announce?.cancel();
     _toSummary?.cancel();
+    _arrivalCue?.cancel();
+    unawaited(_sound.dispose());
     WakelockPlus.disable();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _life.dispose();
@@ -95,11 +113,14 @@ class _ExerciseScreenState extends State<ExerciseScreen>
 
   // Like the demo, pausing drops the balloon and any touch on it. The burst
   // and markers go too, so the next balloon never waits on a burst not shown.
-  void _pause() => setState(() {
-    _session.pause();
-    _burst = null;
-    _markers.clear();
-  });
+  void _pause() {
+    if (_session.status != SessionStatus.running) return;
+    setState(() {
+      _session.pause();
+      _burst = null;
+      _markers.clear();
+    });
+  }
 
   void _resume() => setState(_session.resume);
 
@@ -132,6 +153,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
           missLiftOffs: database.missLiftOffs,
           otNote: () => cachedOtNote(database),
           runId: session.exerciseRun.id,
+          patientId: session.patientId,
           // To My progress on a fresh hub.
           onBack: () => navigator.pushAndRemoveUntil(
             MaterialPageRoute<void>(
@@ -212,6 +234,7 @@ class _ExerciseScreenState extends State<ExerciseScreen>
         onBody: _onBody(event.position),
       )) {
         case ActionOutcome.pop:
+          if (_soundEnabled == true) unawaited(_sound.play());
           _burst = (
             center: trial!.center,
             bodyWidth: trial.bodyWidth,
@@ -232,7 +255,15 @@ class _ExerciseScreenState extends State<ExerciseScreen>
       }
     });
     if (_session.status == SessionStatus.completed) {
-      _toSummary = Timer(HandsMotion.lastPop, _showSummary);
+      // Separate the last note from the arrival chime and let the burst finish.
+      _arrivalCue = Timer(HandsMotion.lastPop, () {
+        if (_soundEnabled == true &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          unawaited(_sound.playCompletion());
+        }
+      });
+      _toSummary = Timer(HandsMotion.burst, _showSummary);
     }
   }
 
@@ -509,7 +540,24 @@ class _ExerciseScreenState extends State<ExerciseScreen>
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: _pauseButton(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: _soundEnabled == false
+                          ? 'Enable pop sound'
+                          : 'Mute pop sound',
+                      color: HandsColors.white,
+                      icon: Icon(
+                        _soundEnabled == false
+                            ? Icons.volume_off_rounded
+                            : Icons.volume_up_rounded,
+                      ),
+                      onPressed: _soundEnabled == null ? null : _toggleSound,
+                    ),
+                    _pauseButton(),
+                  ],
+                ),
               ),
             ),
           ],

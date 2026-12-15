@@ -11,6 +11,7 @@ import '../widgets/loading_section.dart';
 import 'exercise_demo.dart';
 import 'exercise_screen.dart';
 import 'my_progress_tab.dart';
+import 'pop_sound.dart';
 import 'session.dart';
 
 const _minBalloons = 1, _maxBalloons = 30;
@@ -84,6 +85,8 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   /// a run never starts at a level the Patient can't see.
   int? _level;
   int _balloons = _minBalloons;
+  bool? _soundEnabled;
+  bool _savingSound = false;
   late int _tab = widget.initialTab;
 
   /// Today's undone Plan items for this Exercise; empty while loading, on a
@@ -98,6 +101,34 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   void initState() {
     super.initState();
     _loadPlan();
+    _loadSound();
+  }
+
+  Future<void> _loadSound() async {
+    bool enabled;
+    try {
+      enabled = await readSoundPreference(widget.patientId);
+    } catch (_) {
+      enabled = true;
+    }
+    if (mounted) setState(() => _soundEnabled = enabled);
+  }
+
+  Future<void> _toggleSound() async {
+    final enabled = !(_soundEnabled ?? true);
+    setState(() => _savingSound = true);
+    try {
+      await writeSoundPreference(widget.patientId, enabled);
+      if (mounted) setState(() => _soundEnabled = enabled);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Couldn't save the sound setting.")),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingSound = false);
+    }
   }
 
   static bool _isBalloonTouch(PlanItem i) => i.exercise == 'Balloon Touch';
@@ -145,13 +176,16 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
   Future<int> _loadLevel() async =>
       await widget.database.lastDifficultyLevel() ?? minDifficultyLevel;
 
-  void _start([PlanItem? item]) => startBalloonTouchRun(
-    context,
-    widget.database,
-    widget.patientId,
-    balloonCount: item?.trials ?? _balloons,
-    difficultyLevel: item?.difficultyLevel ?? _level!,
-  );
+  Future<void> _start([PlanItem? item]) async {
+    await startBalloonTouchRun(
+      context,
+      widget.database,
+      widget.patientId,
+      balloonCount: item?.trials ?? _balloons,
+      difficultyLevel: item?.difficultyLevel ?? _level!,
+    );
+    if (mounted) await _loadSound();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -163,6 +197,33 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
           tabs: const ['Practice', 'My progress'],
           selectedTab: _tab,
           onTab: _showTab,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_tab == 0)
+                TextButton.icon(
+                  onPressed: _soundEnabled == null || _savingSound
+                      ? null
+                      : _toggleSound,
+                  style: TextButton.styleFrom(
+                    foregroundColor: HandsColors.white,
+                  ),
+                  icon: Icon(
+                    _soundEnabled == false
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                  ),
+                  label: Text(
+                    _soundEnabled == false ? 'Sound off' : 'Sound on',
+                  ),
+                ),
+              Image.asset(
+                'assets/logos/carle-health-white.png',
+                height: HandsSizes.headerLogoH,
+                semanticLabel: 'Carle Health',
+              ),
+            ],
+          ),
         ),
         Expanded(
           // Practice stays mounted, so its level never reloads behind an
@@ -282,7 +343,9 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
                         run: _planTotal - _undone.length + i + 1,
                         of: _planTotal,
                         first: i == 0,
-                        onStart: () => _start(_undone[i]),
+                        onStart: _soundEnabled == null || _savingSound
+                            ? null
+                            : () => _start(_undone[i]),
                       )
                     : const SizedBox(),
               ),
@@ -343,7 +406,9 @@ class _BalloonTouchHubState extends State<BalloonTouchHub>
         ),
         const Spacer(),
         _StartButton(
-          onPressed: _level == null ? null : _start,
+          onPressed: _level == null || _soundEnabled == null || _savingSound
+              ? null
+              : _start,
           outline: _undone.isNotEmpty,
           outlineColour: HandsColors.tealDeep,
           height: _undone.isEmpty
@@ -652,7 +717,7 @@ class _PlanCard extends StatelessWidget {
 
   /// The next item: highlighted, with the gradient Start.
   final bool first;
-  final VoidCallback onStart;
+  final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) => Container(

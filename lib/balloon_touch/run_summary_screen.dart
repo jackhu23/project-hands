@@ -12,6 +12,7 @@ import '../widgets/line_icon.dart';
 import '../widgets/loading_section.dart';
 import 'history_screen.dart';
 import 'metrics.dart';
+import 'patient_result_screen.dart';
 import 'session.dart';
 
 /// A Run summary and where each Miss lifted off, as a share of the play
@@ -81,6 +82,7 @@ class RunSummaryScreen extends StatefulWidget {
     required this.runs,
     required this.missLiftOffs,
     required this.runId,
+    this.patientId,
     this.otNote,
     this.backLabel = 'Back to my progress',
     this.onBack,
@@ -95,6 +97,9 @@ class RunSummaryScreen extends StatefulWidget {
   final Future<List<RunRecord>> Function() runs;
   final MissLiftOffs missLiftOffs;
   final String runId;
+
+  /// Supplied when an exercise has just ended on the patient's tablet.
+  final String? patientId;
 
   /// The Patient's OT note, shown in a "From your therapist" card; null
   /// hides the card, as in the OT web app.
@@ -138,6 +143,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
     value: 1,
   );
   ExerciseRunRow? _run;
+  bool _viewDetails = false;
 
   /// The selected Trial's number.
   int? _selected;
@@ -209,7 +215,47 @@ class _RunSummaryScreenState extends State<RunSummaryScreen>
       setState(() => _selected = _selected == number ? null : number);
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) {
+    final patientId = widget.patientId;
+    if (patientId != null && !_viewDetails) {
+      return PopScope(
+        canPop: widget.onBack == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: Scaffold(
+          body: LoadingSection<List<RunRecord>?>(
+            load: widget.runs,
+            placeholder: null,
+            builder: (_, runs) {
+              if (runs == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final record = runs
+                  .where((r) => r.run.id == widget.runId)
+                  .firstOrNull;
+              if (record == null) return _notFound();
+              final complete = record.run.outcome == RunOutcome.completed;
+              return PatientResultScreen(
+                patientId: patientId,
+                completed: record.trials
+                    .where((t) => t.status == TrialStatus.completed)
+                    .length,
+                planned: record.run.balloonCount,
+                isComplete: complete,
+                celebrate: complete,
+                onBack: widget.onBackToPlan ?? _back,
+                onDetails: () => setState(() => _viewDetails = true),
+              );
+            },
+          ),
+        ),
+      );
+    }
+    return _report();
+  }
+
+  Widget _report() => PopScope(
     // The system back goes where the header's Back does.
     canPop: widget.onBack == null,
     onPopInvokedWithResult: (didPop, _) {

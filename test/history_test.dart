@@ -290,6 +290,7 @@ void main() {
     await pumpApp(tester);
     await startRun(tester);
     await endRun(tester);
+    await tapAndSettle(tester, find.text('View session details'));
     await tapAndSettle(tester, find.byTooltip('Back to my progress'));
 
     await openHistory(tester);
@@ -339,7 +340,7 @@ void main() {
     await pumpApp(tester);
     await startRun(tester);
     await popBalloon(tester);
-    await tapAndSettle(tester, find.text("Back to today's plan"));
+    await tapAndSettle(tester, find.text('Back to my exercises'));
 
     await tester.longPress(find.bySemanticsLabel('Carle Health'));
     await settle(tester);

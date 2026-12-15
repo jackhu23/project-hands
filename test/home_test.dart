@@ -324,7 +324,7 @@ void main() {
       await tapAndSettle(tester, find.text('Balloon Touch'));
       await tapAndSettle(tester, find.text('Start').first);
       await popBalloon(tester);
-      await tapAndSettle(tester, find.text("Back to today's plan"));
+      await tapAndSettle(tester, find.text('Back to my exercises'));
 
       expect(find.text('2-day streak'), findsOneWidget);
       expect(

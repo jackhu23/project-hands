@@ -236,6 +236,10 @@ void main() {
 
       expect(find.byType(RunSummaryScreen), findsOneWidget);
       expect(find.byType(ExerciseScreen), findsNothing);
+      expect(find.text('Practice complete!'), findsOneWidget);
+      expect(find.text('3 of 3 balloons popped'), findsOneWidget);
+      expect(find.text('ACCURACY'), findsNothing);
+      await tapAndSettle(tester, find.text('View session details'));
       expect(find.text('RUN SUMMARY'), findsOneWidget);
       expect(find.text('Balloon Touch results'), findsOneWidget);
       expect(find.text('LEVEL 2'), findsOneWidget);
@@ -270,6 +274,10 @@ void main() {
       await popBalloon(tester);
       await endRun(tester);
 
+      expect(find.text('Session ended'), findsOneWidget);
+      expect(find.text('1 of 3 balloons popped'), findsOneWidget);
+      expect(find.text('REACTION TIME'), findsNothing);
+      await tapAndSettle(tester, find.text('View session details'));
       expect(find.text('RUN STOPPED'), findsOneWidget);
       expect(find.text('1 of 3'), findsOneWidget);
       expect(find.text('–'), findsNWidgets(2), reason: 'two bars not popped');
@@ -339,6 +347,7 @@ void main() {
       await popBalloon(tester);
       await popBalloon(tester);
 
+      await tapAndSettle(tester, find.text('View session details'));
       await tapAndSettle(tester, find.text('Go again'));
 
       final next = tester
@@ -352,11 +361,11 @@ void main() {
       expect(find.text('Start'), findsOneWidget, reason: 'back on the hub');
     });
 
-    testWidgets("Back to today's plan goes Home", (tester) async {
+    testWidgets('Back to my exercises goes Home', (tester) async {
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
       await popBalloon(tester);
-      await tapAndSettle(tester, find.text("Back to today's plan"));
+      await tapAndSettle(tester, find.text('Back to my exercises'));
       expect(find.text("Today's plan"), findsOneWidget);
       expect(find.byType(RunSummaryScreen), findsNothing);
     });
@@ -367,6 +376,7 @@ void main() {
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
       await popBalloon(tester);
+      await tapAndSettle(tester, find.text('View session details'));
       await tapAndSettle(tester, find.byTooltip('Back to my progress'));
       expect(find.text('Accuracy over time'), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -603,21 +613,10 @@ void main() {
   });
 
   group('motion', () {
-    testWidgets('the entry motion plays only when arriving from a run', (
+    testWidgets('the detailed report from My progress opens without motion', (
       tester,
     ) async {
       await pumpApp(tester);
-      await startRun(tester, balloons: 1);
-      await tester.tap(balloon);
-      await tester.pump();
-      // Past the burst and the route's own transition, into the entry.
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 100));
-      final growing = tester.getSize(bar(1)).height;
-      await settle(tester);
-      expect(tester.getSize(bar(1)).height, greaterThan(growing));
-
       final db = tester.widget<HandsApp>(find.byType(HandsApp)).database;
       await openSummary(tester, await seedRun(db, threeTrials));
       final still = tester.getSize(bar(1)).height;
@@ -633,11 +632,9 @@ void main() {
       );
       await pumpApp(tester);
       await startRun(tester, balloons: 1);
-      await tester.tap(balloon);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-      await tester.pump();
+      await popBalloon(tester);
+      expect(find.text('Practice complete!'), findsOneWidget);
+      await tapAndSettle(tester, find.text('View session details'));
       final first = tester.getSize(bar(1)).height;
       await settle(tester);
       expect(tester.getSize(bar(1)).height, first);
