@@ -72,12 +72,13 @@ void main() {
 
     await tapWhenShown(tester, find.text('Start'));
     final balloon = find.bySemanticsLabel('Balloon');
+    final result = find.text('JOURNEY COMPLETE');
     final summary = find.text('BALLOONS POPPED');
     await waitFor(tester, balloon);
     await screenshot(tester, 'run');
     // Pop every balloon, however many the hub was set to (at most 30).
     final end = DateTime.now().add(const Duration(minutes: 3));
-    while (summary.evaluate().isEmpty) {
+    while (result.evaluate().isEmpty) {
       if (DateTime.now().isAfter(end)) {
         await failWithScreenshot(tester, 'The run never ended');
       }
@@ -89,6 +90,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 200));
       }
     }
+    await screenshot(tester, 'patient-result');
+    await tapWhenShown(tester, find.text('View session details'));
+    await waitFor(tester, summary);
     await waitFor(tester, find.text('RUN COMPLETE'));
     // Past the summary's entry motion: the banner, cards and bars come in.
     await tester.pump(const Duration(seconds: 2));
@@ -105,6 +109,7 @@ void main() {
 
     // Newest first, so the top row is the run just played.
     await tapWhenShown(tester, row);
+    await tapWhenShown(tester, find.text('View session details'));
     await waitFor(tester, find.text(runTime));
     await tester.pump(const Duration(seconds: 1));
     await screenshot(tester, 'run-summary-from-my-progress');

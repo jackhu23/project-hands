@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show InsertMode, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +27,18 @@ Future<void> completedRun(
   RunOutcome outcome = RunOutcome.completed,
 }) async {
   final at = DateTime.now().subtract(const Duration(seconds: 90));
+  await db
+      .into(db.patients)
+      .insert(
+        PatientsCompanion.insert(id: 'P-001', createdAt: at),
+        mode: InsertMode.insertOrIgnore,
+      );
+  await db
+      .into(db.sessions)
+      .insert(
+        SessionsCompanion.insert(id: 's', patientId: 'P-001', startedAt: at),
+        mode: InsertMode.insertOrIgnore,
+      );
   await db
       .into(db.exerciseRuns)
       .insert(
@@ -150,7 +162,7 @@ void main() {
     // No setup screen: the run starts at once.
     expect(find.text('STEP 2 · SET UP YOUR RUN'), findsNothing);
     await popBalloon(tester);
-    await tapAndSettle(tester, find.text("Back to today's plan"));
+    await tapAndSettle(tester, find.text('Back to my exercises'));
 
     expect(find.text('All done for today'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
@@ -181,7 +193,7 @@ void main() {
       find.text('Balloon Touch · Level 1 · 1 balloon'),
     );
     await popBalloon(tester);
-    await tapAndSettle(tester, find.text("Back to today's plan"));
+    await tapAndSettle(tester, find.text('Back to my exercises'));
     expect(find.text('+1'), findsOneWidget);
     expect(
       find.bySemanticsLabel('Streak: 1 day, up one today'),

@@ -62,6 +62,8 @@ class AllRunsScreen extends StatefulWidget {
     this.otNote,
     this.backLabel = 'Back to my progress',
     this.patientActions = true,
+    this.patientForSession,
+    this.loadPlanStreak,
   });
 
   /// Every ended Exercise Run, as [HandsDatabase.runs] gives them.
@@ -79,6 +81,8 @@ class AllRunsScreen extends StatefulWidget {
   /// Whether to offer the Patient's Go to Practice here, and Back to
   /// today's plan on each Run summary.
   final bool patientActions;
+  final Future<String?> Function(String sessionId)? patientForSession;
+  final Future<PatientPlanStreak?> Function(String patientId)? loadPlanStreak;
 
   @override
   State<AllRunsScreen> createState() => _AllRunsScreenState();
@@ -188,6 +192,10 @@ class _AllRunsScreenState extends State<AllRunsScreen> {
         missLiftOffs: widget.missLiftOffs,
         otNote: widget.otNote,
         runId: r.run.id,
+        patientForSession: widget.patientForSession,
+        loadPlanStreak: widget.loadPlanStreak,
+        showPatientResult:
+            widget.patientActions && widget.patientForSession != null,
         backLabel: 'Back to all runs',
         onBackToPlan: widget.patientActions
             ? () => Navigator.of(context).popUntil((route) => route.isFirst)

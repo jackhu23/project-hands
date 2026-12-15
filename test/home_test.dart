@@ -162,16 +162,26 @@ void main() {
   });
 
   group('Streak badge', () {
-    Future<void> finishDay(HandsDatabase db, int daysAgo) async {
+    Future<void> finishDay(
+      HandsDatabase db,
+      int daysAgo, {
+      String patientId = 'P-001',
+      String sessionId = 's',
+    }) async {
       final now = DateTime.now();
       var at = DateTime(now.year, now.month, now.day - daysAgo, 9);
+      await db
+          .into(db.sessions)
+          .insertOnConflictUpdate(
+            SessionRow(id: sessionId, patientId: patientId, startedAt: at),
+          );
       for (final (level, trials) in [(2, 20), (2, 20), (3, 10)]) {
         await db
             .into(db.exerciseRuns)
             .insert(
               ExerciseRunsCompanion.insert(
                 id: '$daysAgo-$level-${at.microsecondsSinceEpoch}-$trials',
-                sessionId: 's',
+                sessionId: sessionId,
                 exercise: 'Balloon Touch',
                 difficultyLevel: level,
                 balloonCount: trials,
@@ -188,6 +198,20 @@ void main() {
 
     testWidgets('is hidden at Streak 0', (tester) async {
       await pumpApp(tester);
+      await settle(tester);
+
+      expect(find.textContaining('-day streak'), findsNothing);
+    });
+
+    testWidgets('does not count another patient’s runs', (tester) async {
+      final db = HandsDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await pairTablet(db);
+      await db
+          .into(db.patients)
+          .insert(PatientRow(id: 'P-002', createdAt: DateTime.now()));
+      await finishDay(db, 0, patientId: 'P-002', sessionId: 'other-session');
+      await pumpApp(tester, db, const Size(1280, 800), true);
       await settle(tester);
 
       expect(find.textContaining('-day streak'), findsNothing);
@@ -297,6 +321,11 @@ void main() {
       final now = DateTime.now();
       final yesterday = DateTime(now.year, now.month, now.day - 1, 9);
       await db
+          .into(db.sessions)
+          .insertOnConflictUpdate(
+            SessionRow(id: 's', patientId: 'P-001', startedAt: yesterday),
+          );
+      await db
           .into(db.exerciseRuns)
           .insert(
             ExerciseRunsCompanion.insert(
@@ -324,7 +353,7 @@ void main() {
       await tapAndSettle(tester, find.text('Balloon Touch'));
       await tapAndSettle(tester, find.text('Start').first);
       await popBalloon(tester);
-      await tapAndSettle(tester, find.text("Back to today's plan"));
+      await tapAndSettle(tester, find.text('Back to my exercises'));
 
       expect(find.text('2-day streak'), findsOneWidget);
       expect(
@@ -338,9 +367,15 @@ void main() {
       addTearDown(db.close);
       await pairTablet(db);
       await finishDay(db, 1);
-      await expectFitsTablets(tester, () => pumpApp(tester, db));
+      await expectFitsTablets(
+        tester,
+        () => pumpApp(tester, db, const Size(1280, 800), true),
+      );
       await finishDay(db, 0);
-      await expectFitsTablets(tester, () => pumpApp(tester, db));
+      await expectFitsTablets(
+        tester,
+        () => pumpApp(tester, db, const Size(1280, 800), true),
+      );
     });
   });
 

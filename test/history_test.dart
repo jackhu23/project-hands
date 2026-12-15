@@ -24,8 +24,8 @@ Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
 
 /// Starts a one-balloon run from the home screen.
 Future<void> startRun(WidgetTester tester) async {
-  await tapAndSettle(tester, find.text('Balloon Touch'));
-  await tapAndSettle(tester, find.text('Start'));
+  await tapAndSettle(tester, find.text('Pop each balloon with one finger.'));
+  await tapAndSettle(tester, find.text('Start').last);
 }
 
 /// Pops the only balloon, which completes the run, on to its Run summary.
@@ -290,6 +290,7 @@ void main() {
     await pumpApp(tester);
     await startRun(tester);
     await endRun(tester);
+    await tapAndSettle(tester, find.text('View session details'));
     await tapAndSettle(tester, find.byTooltip('Back to my progress'));
 
     await openHistory(tester);
@@ -339,7 +340,7 @@ void main() {
     await pumpApp(tester);
     await startRun(tester);
     await popBalloon(tester);
-    await tapAndSettle(tester, find.text("Back to today's plan"));
+    await tapAndSettle(tester, find.text("Back to my exercises"));
 
     await tester.longPress(find.bySemanticsLabel('Carle Health'));
     await settle(tester);

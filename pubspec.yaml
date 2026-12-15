@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   animations: ^3.0.0
+  audioplayers: ^6.8.1
   drift: ^2.35.4
   drift_flutter: ^0.3.1
   flutter:
@@ -21,6 +22,7 @@ dependencies:
   go_router: ^18.2.0
   http: ^1.7.0
   intl: ^0.20.3
+  shared_preferences: ^2.5.6
   skeletonizer: ^3.0.0
   supabase_flutter: ^2.18.5
   wakelock_plus: ^1.8.2
@@ -34,6 +36,7 @@ dev_dependencies:
   flutter_driver:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqlite3: ^3.5.2
   path: ^1.9.1
   drift_dev: ^2.35.3
   build_runner: ^2.17.1
@@ -43,6 +46,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logos/
+    - assets/journey/coast/
+    - assets/audio/
   fonts:
     # Nunito, SIL Open Font License 1.1 (assets/fonts/Nunito-OFL.txt).
     - family: Nunito

@@ -170,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _reload() async {
     final state = await database.cachedPatientState();
-    if (state == null) {
+    if (state == null || state.profile.patientId != patientId) {
       if (mounted) {
         setState(() {
           _last = null;
@@ -179,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       return;
     }
-    final runs = await database.select(database.exerciseRuns).get();
+    final runs = await database.runsForPatient(patientId);
     final now = DateTime.now();
     final data = (
       profile: state.profile,
